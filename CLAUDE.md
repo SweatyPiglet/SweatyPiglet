@@ -15,8 +15,24 @@ This is a **GitHub profile repository** — a special GitHub feature where the `
 
 ```
 SweatyPiglet/
-├── README.md      # GitHub profile page content (displayed publicly)
-└── CLAUDE.md      # This file — AI assistant guidance
+├── README.md                        # GitHub profile page (displayed publicly)
+├── CLAUDE.md                        # This file — AI assistant guidance
+├── startup_team.py                  # Multi-agent startup idea evaluator
+├── deal_log.json                    # Persisted evaluation results
+└── .claude/
+    ├── settings.json                # Hooks, permissions, env vars
+    ├── commands/
+    │   ├── commit.md                # /commit  — smart git commit
+    │   ├── push.md                  # /push    — safe branch push
+    │   ├── review.md                # /review  — code review
+    │   └── standup.md               # /standup — daily summary
+    ├── agents/
+    │   ├── code-reviewer.md         # Deep security + quality review agent
+    │   └── standup-writer.md        # Git-history standup agent
+    └── rules/
+        ├── git-workflow.md          # Branch, commit, push rules
+        ├── code-style.md            # Coding standards and security rules
+        └── ai-model-usage.md        # Which Claude model to use and when
 ```
 
 ## Development Workflow
@@ -57,3 +73,40 @@ SweatyPiglet/
 - **Keep content concise** — a GitHub profile README should be brief and scannable.
 - **No tests, no linting, no CI** — there is nothing to run or validate beyond valid Markdown.
 - When creating branches, follow the pattern `claude/<description>-<id>`.
+
+## .claude/ Folder Guide
+
+The `.claude/` directory contains the full Claude Code configuration kit.
+
+### Modular Rules
+Load additional rules files as needed. They are referenced here but not auto-loaded unless imported:
+- `@.claude/rules/git-workflow.md` — branch/commit/push conventions
+- `@.claude/rules/code-style.md` — coding standards and security
+- `@.claude/rules/ai-model-usage.md` — model selection guidance
+
+### Custom Slash Commands
+| Command | Description |
+|---------|-------------|
+| `/commit` | Stage and commit with a smart message |
+| `/push` | Safely push current branch |
+| `/review` | Security + quality code review |
+| `/standup` | Generate a daily standup from git history |
+
+### Agents
+Subagents live in `.claude/agents/`. Invoke with the Agent tool:
+- `code-reviewer` — read-only deep review (no edits)
+- `standup-writer` — summarizes git activity into standup format
+
+### Settings
+`.claude/settings.json` configures:
+- **Hooks**: SessionStart greeting, PostToolUse file-edit reminder, Stop git-check
+- **Permissions**: Allowlist for common dev commands; block dangerous rm patterns
+- **Env**: `CLAUDE_PROJECT` set to repo name
+
+## Quick Reference: Claude Models (2026)
+
+| Use Case | Model |
+|----------|-------|
+| Complex reasoning | `claude-opus-4-6` |
+| General coding (default) | `claude-sonnet-4-6` |
+| Fast / high-volume | `claude-haiku-4-5-20251001` |
