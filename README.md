@@ -12,7 +12,7 @@
 - Time-series analysis and forecasting
 - Building robust, production-grade Python applications
 
-💞️ **Looking to collaborate on**
+🐸 **Looking to collaborate on**
 - Open-source finance/investing tools
 - Projects where there's something real to learn or build
 - Anything that sits at the intersection of data and money

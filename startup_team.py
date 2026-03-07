@@ -8,7 +8,9 @@ Architecture
 ------------
 - 3 evaluation lanes run in PARALLEL each cycle (horse-racing)
 - market-validator uses live WebSearch for real data
+- tech-assessor scores build complexity and time-to-ship
 - mvp-builder scaffolds actual code files when a concept wins
+- pitch-writer generates an investor-ready pitch after scaffold
 - Every verdict is appended to deal_log.json
 - Human must approve before scaffolding begins
 
@@ -17,7 +19,9 @@ Sub-agents
 - idea-scout       : Generates startup concepts
 - market-validator : Live web research — competition, demand, TAM
 - revenue-analyst  : Unit economics, LTV/CAC, time to $10k MRR
+- tech-assessor    : Build complexity, time-to-ship, tech risk
 - mvp-builder      : Writes real project files (Write + Bash)
+- pitch-writer     : Generates investor pitch outline after scaffold
 
 Usage
 -----
@@ -45,6 +49,7 @@ from claude_agent_sdk import (
 
 DEAL_LOG_PATH = "deal_log.json"
 MVP_OUTPUT_DIR = "mvp_output"
+GO_THRESHOLD = 18  # out of 30 (min 6 per axis enforced separately)
 
 # ── Prompts ───────────────────────────────────────────────────────────────────
 
@@ -52,14 +57,17 @@ EVALUATOR_PROMPT = """
 You are a fast startup evaluator. You will receive ONE concept to score.
 
 Steps (do them in order):
-1. Pass the concept to market-validator  → get MARKET SCORE /10
-2. Pass the concept to revenue-analyst   → get PROFIT SCORE /10
+1. Pass the concept to idea-scout to sharpen the concept description
+2. Pass the sharpened concept to market-validator  → get MARKET SCORE /10
+3. Pass the sharpened concept to revenue-analyst   → get PROFIT SCORE /10
+4. Pass the sharpened concept to tech-assessor     → get TECH SCORE /10
 
 Output EXACTLY this block (no extra lines inside it):
 CONCEPT: <name>
 MARKET SCORE: <n>/10
 PROFIT SCORE: <n>/10
-COMBINED: <sum>/20
+TECH SCORE: <n>/10
+COMBINED: <sum>/30
 SUMMARY: <two sentences on why it scored this way>
 """
 
@@ -105,6 +113,23 @@ End with a PROFIT SCORE from 1–10 based on unit economics.
 Be specific with numbers. Under 150 words.
 """
 
+TECH_ASSESSOR_PROMPT = """
+You are a senior technical co-founder assessing build feasibility. Given a startup concept:
+1. Identify the 3 hardest technical problems to solve
+2. Estimate total engineering hours for a solo founder MVP
+3. List required third-party services/APIs and their cost
+4. Flag any regulatory or compliance risks (HIPAA, GDPR, PCI-DSS, etc.)
+5. Rate the technical moat: is this defensible or easily cloned?
+
+Scoring guide:
+- 8-10: Simple CRUD/integration; buildable in < 2 weeks; no compliance burden; real moat
+- 5-7 : Moderate complexity; 2-4 weeks; manageable compliance; some differentiation
+- 1-4 : Hard ML/hardware/regulatory problem; months to ship; easily commoditised
+
+End with a TECH SCORE from 1–10.
+Under 150 words.
+"""
+
 MVP_BUILDER_PROMPT = """
 You are a technical co-founder scaffolding an APPROVED startup. Use your tools to
 create a real, runnable project in the current directory RIGHT NOW.
@@ -122,11 +147,28 @@ Rules:
 - Create real files — do not just describe what you would do
 """
 
+PITCH_WRITER_PROMPT = """
+You are a seed-stage investor pitch expert. Given a startup concept that has already
+been validated and scaffolded, produce a concise investor pitch outline:
+
+1. One-liner (elevator pitch, max 15 words)
+2. Problem (2 sentences)
+3. Solution (2 sentences)
+4. Market size (TAM / SAM with source)
+5. Business model (pricing, unit economics)
+6. Why now (market timing, tailwinds)
+7. Unfair advantage (moat, founder fit)
+8. Ask (amount, use of funds if seed)
+
+Format as a clean markdown document.
+Keep it punchy — investors read hundreds of these.
+"""
+
 # ── Shared agent definitions ──────────────────────────────────────────────────
 
-EVAL_AGENTS = {
+EVAL_AGENTS: dict[str, AgentDefinition] = {
     "idea-scout": AgentDefinition(
-        description="Generates creative, immediately-buildable startup concepts.",
+        description="Sharpens startup concepts into a tight one-pager.",
         prompt=IDEA_SCOUT_PROMPT,
         tools=[],
     ),
@@ -138,6 +180,21 @@ EVAL_AGENTS = {
     "revenue-analyst": AgentDefinition(
         description="Estimates unit economics, LTV/CAC, and path to profitability.",
         prompt=REVENUE_ANALYST_PROMPT,
+        tools=[],
+    ),
+    "tech-assessor": AgentDefinition(
+        description=(
+            "Assesses build complexity, time-to-ship, tech risk, and defensibility."
+        ),
+        prompt=TECH_ASSESSOR_PROMPT,
+        tools=[],
+    ),
+}
+
+POST_GO_AGENTS: dict[str, AgentDefinition] = {
+    "pitch-writer": AgentDefinition(
+        description="Writes a concise seed-stage investor pitch outline.",
+        prompt=PITCH_WRITER_PROMPT,
         tools=[],
     ),
 }
@@ -178,7 +235,7 @@ def human_checkpoint(concept: str) -> bool:
 # ── Agent runners ─────────────────────────────────────────────────────────────
 
 async def evaluate_lane(slot: int, avoid: list[str]) -> dict:
-    """One parallel lane: generate a concept + validate it."""
+    """One parallel lane: generate a concept + validate it across three axes."""
     avoid_note = (
         f"\nDo NOT generate any of these already-rejected concepts: {', '.join(avoid)}"
         if avoid else ""
@@ -192,7 +249,7 @@ async def evaluate_lane(slot: int, avoid: list[str]) -> dict:
             allowed_tools=["Agent"],
             system_prompt=EVALUATOR_PROMPT,
             model="claude-opus-4-6",
-            max_turns=14,
+            max_turns=20,
             agents=EVAL_AGENTS,
         ),
     ):
@@ -201,17 +258,19 @@ async def evaluate_lane(slot: int, avoid: list[str]) -> dict:
 
     market = _int(text, "MARKET")
     profit = _int(text, "PROFIT")
+    tech   = _int(text, "TECH")
     return {
         "slot": slot,
         "concept": _field(text, "CONCEPT") or f"Lane-{slot}",
         "market_score": market,
         "profit_score": profit,
-        "combined": market + profit,
+        "tech_score":   tech,
+        "combined": market + profit + tech,
         "text": text,
     }
 
 
-async def scaffold_mvp(concept: str, cycle: int) -> None:
+async def scaffold_mvp(concept: str, cycle: int) -> str:
     """Run mvp-builder with Write + Bash in a dedicated output directory."""
     safe = re.sub(r"[^\w]", "_", concept[:30])
     output_dir = os.path.join(MVP_OUTPUT_DIR, f"cycle_{cycle}_{safe}")
@@ -234,6 +293,31 @@ async def scaffold_mvp(concept: str, cycle: int) -> None:
             print(f"  mvp-builder: {preview}...")
 
     print(f"  Files written to ./{output_dir}")
+    return output_dir
+
+
+async def write_pitch(concept: str, output_dir: str) -> None:
+    """Run pitch-writer and save the pitch to the scaffold directory."""
+    print(f"\n  Generating investor pitch for: {concept} ...")
+    pitch_text = ""
+    async for msg in query(
+        prompt=f"Write an investor pitch for: {concept}",
+        options=ClaudeAgentOptions(
+            allowed_tools=["Agent"],
+            model="claude-opus-4-6",
+            max_turns=6,
+            agents=POST_GO_AGENTS,
+        ),
+    ):
+        if isinstance(msg, ResultMessage):
+            pitch_text = msg.result
+
+    if pitch_text:
+        pitch_path = os.path.join(output_dir, "PITCH.md")
+        with open(pitch_path, "w") as f:
+            f.write(f"# Investor Pitch — {concept}\n\n")
+            f.write(pitch_text)
+        print(f"  Pitch saved to ./{pitch_path}")
 
 # ── Main loop ─────────────────────────────────────────────────────────────────
 
@@ -252,15 +336,24 @@ async def run_cycle(cycle_num: int, pivoted: list[str]) -> tuple[dict, bool]:
     lanes.sort(key=lambda r: r["slot"])
 
     # Print race table
-    print(f"\n  {'LANE':<6} {'CONCEPT':<32} {'MKT':>4} {'REV':>4} {'TOT':>4}")
-    print(f"  {'─'*6} {'─'*32} {'─'*4} {'─'*4} {'─'*4}")
+    print(f"\n  {'LANE':<6} {'CONCEPT':<32} {'MKT':>4} {'REV':>4} {'TEC':>4} {'TOT':>4}")
+    print(f"  {'─'*6} {'─'*32} {'─'*4} {'─'*4} {'─'*4} {'─'*4}")
     for r in lanes:
         tag = " ✗" if r["concept"] in pivoted else ""
-        print(f"  {r['slot']:<6} {r['concept'][:32]:<32} {r['market_score']:>4} {r['profit_score']:>4} {r['combined']:>4}{tag}")
+        print(
+            f"  {r['slot']:<6} {r['concept'][:32]:<32} "
+            f"{r['market_score']:>4} {r['profit_score']:>4} "
+            f"{r['tech_score']:>4} {r['combined']:>4}{tag}"
+        )
 
     candidates = [r for r in lanes if r["concept"] not in pivoted]
     winner = max(candidates or lanes, key=lambda r: r["combined"])
-    is_go = winner["market_score"] >= 6 and winner["profit_score"] >= 6
+    is_go = (
+        winner["combined"] >= GO_THRESHOLD
+        and winner["market_score"] >= 6
+        and winner["profit_score"] >= 6
+        and winner["tech_score"] >= 6
+    )
 
     return winner, is_go
 
@@ -270,6 +363,7 @@ async def main(max_cycles: int = 3) -> None:
 
     print("=" * 60)
     print("  SERIAL STARTUP TEAM  —  race · validate · pivot")
+    print(f"  GO threshold: {GO_THRESHOLD}/30 (min 6 per axis)")
     print("=" * 60)
 
     for cycle in range(1, max_cycles + 1):
@@ -281,7 +375,12 @@ async def main(max_cycles: int = 3) -> None:
         verdict = "GO" if is_go else "PIVOT"
 
         print(f"\n  Winner : {winner['concept']}")
-        print(f"  Scores : market {winner['market_score']}/10  profit {winner['profit_score']}/10")
+        print(
+            f"  Scores : market {winner['market_score']}/10  "
+            f"profit {winner['profit_score']}/10  "
+            f"tech {winner['tech_score']}/10  "
+            f"→ {winner['combined']}/30"
+        )
         print(f"  Verdict: {verdict}")
 
         # ── Persist ──
@@ -291,6 +390,7 @@ async def main(max_cycles: int = 3) -> None:
             "concept": winner["concept"],
             "market_score": winner["market_score"],
             "profit_score": winner["profit_score"],
+            "tech_score":   winner["tech_score"],
             "combined": winner["combined"],
             "verdict": verdict,
         })
@@ -298,8 +398,9 @@ async def main(max_cycles: int = 3) -> None:
         if is_go:
             # ── Human checkpoint ──
             if human_checkpoint(winner["concept"]):
-                await scaffold_mvp(winner["concept"], cycle)
-                print(f"\n✓ MVP scaffolded. Check ./{MVP_OUTPUT_DIR}/")
+                output_dir = await scaffold_mvp(winner["concept"], cycle)
+                await write_pitch(winner["concept"], output_dir)
+                print(f"\n✓ MVP + pitch ready. Check ./{MVP_OUTPUT_DIR}/")
             else:
                 print("  Scaffold skipped — marking as pivot.")
                 pivoted.append(winner["concept"])
@@ -323,7 +424,9 @@ async def main(max_cycles: int = 3) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Serial startup agent team")
-    parser.add_argument("--cycles", type=int, default=3,
-                        help="Max pivot cycles before stopping (default: 3)")
+    parser.add_argument(
+        "--cycles", type=int, default=3,
+        help="Max pivot cycles before stopping (default: 3)",
+    )
     args = parser.parse_args()
     anyio.run(main, args.cycles)
