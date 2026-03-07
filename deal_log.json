@@ -1,0 +1,134 @@
+[
+  {
+    "cycle": 1,
+    "timestamp": "2026-03-07T16:02:34.030391+00:00",
+    "concept": "Compliance Copilot",
+    "market_score": 8,
+    "profit_score": 5,
+    "tech_score": 8,
+    "combined": 21,
+    "verdict": "PIVOT"
+  },
+  {
+    "cycle": 2,
+    "timestamp": "2026-03-07T16:02:34.182490+00:00",
+    "concept": "Solo Founder CRM",
+    "market_score": 5,
+    "profit_score": 9,
+    "tech_score": 8,
+    "combined": 22,
+    "verdict": "PIVOT"
+  },
+  {
+    "cycle": 3,
+    "timestamp": "2026-03-07T16:02:34.335137+00:00",
+    "concept": "DocuSign Rival Lite",
+    "market_score": 10,
+    "profit_score": 6,
+    "tech_score": 10,
+    "combined": 26,
+    "verdict": "GO"
+  },
+  {
+    "cycle": 1,
+    "timestamp": "2026-03-07T16:02:42.750748+00:00",
+    "concept": "Compliance Copilot",
+    "market_score": 8,
+    "profit_score": 5,
+    "tech_score": 8,
+    "combined": 21,
+    "verdict": "PIVOT"
+  },
+  {
+    "cycle": 2,
+    "timestamp": "2026-03-07T16:02:42.904398+00:00",
+    "concept": "Solo Founder CRM",
+    "market_score": 5,
+    "profit_score": 9,
+    "tech_score": 8,
+    "combined": 22,
+    "verdict": "PIVOT"
+  },
+  {
+    "cycle": 3,
+    "timestamp": "2026-03-07T16:02:43.057311+00:00",
+    "concept": "DocuSign Rival Lite",
+    "market_score": 10,
+    "profit_score": 6,
+    "tech_score": 10,
+    "combined": 26,
+    "verdict": "GO"
+  },
+  {
+    "cycle": 4,
+    "timestamp": "2026-03-07T16:02:43.210946+00:00",
+    "concept": "Micro-SaaS Launcher",
+    "market_score": 4,
+    "profit_score": 10,
+    "tech_score": 10,
+    "combined": 24,
+    "verdict": "PIVOT"
+  },
+  {
+    "cycle": 5,
+    "timestamp": "2026-03-07T16:02:43.364525+00:00",
+    "concept": "Churn Predictor Pro",
+    "market_score": 6,
+    "profit_score": 7,
+    "tech_score": 6,
+    "combined": 19,
+    "verdict": "GO"
+  },
+  {
+    "cycle": 1,
+    "timestamp": "2026-03-07T16:02:51.775132+00:00",
+    "concept": "Compliance Copilot",
+    "market_score": 8,
+    "profit_score": 5,
+    "tech_score": 8,
+    "combined": 21,
+    "verdict": "PIVOT",
+    "domain": "fintech"
+  },
+  {
+    "cycle": 2,
+    "timestamp": "2026-03-07T16:02:51.928441+00:00",
+    "concept": "Solo Founder CRM",
+    "market_score": 5,
+    "profit_score": 9,
+    "tech_score": 8,
+    "combined": 22,
+    "verdict": "PIVOT",
+    "domain": "fintech"
+  },
+  {
+    "cycle": 6,
+    "timestamp": "2026-03-07T16:02:59.589009+00:00",
+    "concept": "AI Invoice Tracker",
+    "market_score": 7,
+    "profit_score": 9,
+    "tech_score": 9,
+    "combined": 25,
+    "verdict": "GO"
+  },
+  {
+    "cycle": 7,
+    "timestamp": "2026-03-07T16:02:59.743033+00:00",
+    "concept": "B2B Referral Rails",
+    "market_score": 10,
+    "profit_score": 9,
+    "tech_score": 9,
+    "combined": 28,
+    "verdict": "GO"
+  },
+  {
+    "cycle": 8,
+    "timestamp": "2026-03-07T16:02:59.896080+00:00",
+    "concept": "Micro-SaaS Launcher",
+    "market_score": 4,
+    "profit_score": 10,
+    "tech_score": 10,
+    "combined": 24,
+    "verdict": "PIVOT"
+  }
+]
