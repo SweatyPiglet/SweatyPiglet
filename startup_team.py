@@ -31,6 +31,15 @@ Usage
 
     # More pivot cycles
     python startup_team.py --cycles 5
+
+    # Focus on a specific vertical
+    python startup_team.py --domain fintech
+
+    # Resume from a previous run (skips already-evaluated concepts)
+    python startup_team.py --resume
+
+    # Pretty-print the deal log as a table
+    python startup_team.py --report
 """
 
 import anyio
@@ -71,7 +80,7 @@ COMBINED: <sum>/30
 SUMMARY: <two sentences on why it scored this way>
 """
 
-IDEA_SCOUT_PROMPT = """
+IDEA_SCOUT_PROMPT_BASE = """
 You are a startup idea generator. Produce ONE specific startup concept:
 - Name (2-4 words)
 - Problem it solves (1 sentence)
@@ -166,30 +175,35 @@ Keep it punchy — investors read hundreds of these.
 
 # ── Shared agent definitions ──────────────────────────────────────────────────
 
-EVAL_AGENTS: dict[str, AgentDefinition] = {
-    "idea-scout": AgentDefinition(
-        description="Sharpens startup concepts into a tight one-pager.",
-        prompt=IDEA_SCOUT_PROMPT,
-        tools=[],
-    ),
-    "market-validator": AgentDefinition(
-        description="Validates market size, competition, and demand using live web search.",
-        prompt=MARKET_VALIDATOR_PROMPT,
-        tools=["WebSearch"],
-    ),
-    "revenue-analyst": AgentDefinition(
-        description="Estimates unit economics, LTV/CAC, and path to profitability.",
-        prompt=REVENUE_ANALYST_PROMPT,
-        tools=[],
-    ),
-    "tech-assessor": AgentDefinition(
-        description=(
-            "Assesses build complexity, time-to-ship, tech risk, and defensibility."
+def make_eval_agents(domain: str | None) -> dict[str, AgentDefinition]:
+    idea_prompt = IDEA_SCOUT_PROMPT_BASE
+    if domain:
+        idea_prompt += f"\nFocus specifically on the **{domain}** vertical.\n"
+    return {
+        "idea-scout": AgentDefinition(
+            description="Sharpens startup concepts into a tight one-pager.",
+            prompt=idea_prompt,
+            tools=[],
         ),
-        prompt=TECH_ASSESSOR_PROMPT,
-        tools=[],
-    ),
-}
+        "market-validator": AgentDefinition(
+            description="Validates market size, competition, and demand using live web search.",
+            prompt=MARKET_VALIDATOR_PROMPT,
+            tools=["WebSearch"],
+        ),
+        "revenue-analyst": AgentDefinition(
+            description="Estimates unit economics, LTV/CAC, and path to profitability.",
+            prompt=REVENUE_ANALYST_PROMPT,
+            tools=[],
+        ),
+        "tech-assessor": AgentDefinition(
+            description=(
+                "Assesses build complexity, time-to-ship, tech risk, and defensibility."
+            ),
+            prompt=TECH_ASSESSOR_PROMPT,
+            tools=[],
+        ),
+    }
+
 
 POST_GO_AGENTS: dict[str, AgentDefinition] = {
     "pitch-writer": AgentDefinition(
@@ -232,9 +246,60 @@ def human_checkpoint(concept: str) -> bool:
     print(f"  Scores passed. Approve scaffold? [y/N] ", end="", flush=True)
     return input().strip().lower() == "y"
 
+
+def print_report() -> None:
+    """Pretty-print deal_log.json as a formatted table then exit."""
+    log = load_deal_log()
+    if not log:
+        print(f"  No entries found in {DEAL_LOG_PATH}")
+        return
+
+    W = 70
+    print("=" * W)
+    print(f"  DEAL LOG REPORT  —  {DEAL_LOG_PATH}  ({len(log)} entries)")
+    print("=" * W)
+    hdr = f"  {'#':>3}  {'CYC':>3}  {'CONCEPT':<30}  {'MKT':>3}  {'REV':>3}  {'TEC':>3}  {'TOT':>3}  {'VERDICT':<7}"
+    print(hdr)
+    print("  " + "─" * (W - 2))
+    for i, e in enumerate(log, 1):
+        ts = e.get("timestamp", "")[:10]
+        verdict = e.get("verdict", "")
+        tag = "✓ GO  " if verdict == "GO" else "✗ PIVOT"
+        print(
+            f"  {i:>3}  {e.get('cycle', '?'):>3}  "
+            f"{e.get('concept', '')[:30]:<30}  "
+            f"{e.get('market_score', 0):>3}  "
+            f"{e.get('profit_score', 0):>3}  "
+            f"{e.get('tech_score', 0):>3}  "
+            f"{e.get('combined', 0):>3}  "
+            f"{tag}  {ts}"
+        )
+    print("=" * W)
+
+
+def resume_state() -> tuple[list[str], int]:
+    """Return (pivoted concept names, next cycle number) from deal_log."""
+    log = load_deal_log()
+    if not log:
+        return [], 1
+    concepts = [e["concept"] for e in log]
+    next_cycle = max(e.get("cycle", 0) for e in log) + 1
+    return concepts, next_cycle
+
 # ── Agent runners ─────────────────────────────────────────────────────────────
 
-async def evaluate_lane(slot: int, avoid: list[str]) -> dict:
+# Shared print lock so parallel lanes don't interleave output lines
+_print_lock: anyio.abc.Lock | None = None
+
+
+def _progress(slot: int, text: str) -> None:
+    """Print a live progress line from a lane, prefixed by lane number."""
+    snippet = text.strip()[:100].replace("\n", " ")
+    if snippet:
+        print(f"  [Lane {slot}] {snippet}", flush=True)
+
+
+async def evaluate_lane(slot: int, avoid: list[str], eval_agents: dict) -> dict:
     """One parallel lane: generate a concept + validate it across three axes."""
     avoid_note = (
         f"\nDo NOT generate any of these already-rejected concepts: {', '.join(avoid)}"
@@ -250,11 +315,25 @@ async def evaluate_lane(slot: int, avoid: list[str]) -> dict:
             system_prompt=EVALUATOR_PROMPT,
             model="claude-opus-4-6",
             max_turns=20,
-            agents=EVAL_AGENTS,
+            agents=eval_agents,
         ),
     ):
         if isinstance(msg, ResultMessage):
             text = msg.result
+        else:
+            # Live progress: emit any streamed text as a brief update
+            raw = ""
+            if hasattr(msg, "content") and isinstance(msg.content, list):
+                for block in msg.content:
+                    if hasattr(block, "text"):
+                        raw += block.text
+            elif hasattr(msg, "text"):
+                raw = msg.text
+            elif hasattr(msg, "result"):
+                raw = msg.result
+            if raw:
+                async with _print_lock:
+                    _progress(slot, raw)
 
     market = _int(text, "MARKET")
     profit = _int(text, "PROFIT")
@@ -321,13 +400,17 @@ async def write_pitch(concept: str, output_dir: str) -> None:
 
 # ── Main loop ─────────────────────────────────────────────────────────────────
 
-async def run_cycle(cycle_num: int, pivoted: list[str]) -> tuple[dict, bool]:
+async def run_cycle(
+    cycle_num: int,
+    pivoted: list[str],
+    eval_agents: dict,
+) -> tuple[dict, bool]:
     """Horse-race 3 lanes in parallel, return (winner, is_go)."""
     lanes: list[dict] = []
 
     async with anyio.create_task_group() as tg:
         async def run(slot: int) -> None:
-            result = await evaluate_lane(slot, pivoted)
+            result = await evaluate_lane(slot, pivoted, eval_agents)
             lanes.append(result)
 
         for s in range(1, 4):
@@ -358,20 +441,32 @@ async def run_cycle(cycle_num: int, pivoted: list[str]) -> tuple[dict, bool]:
     return winner, is_go
 
 
-async def main(max_cycles: int = 3) -> None:
-    pivoted: list[str] = []
+async def main(max_cycles: int, domain: str | None, resume: bool) -> None:
+    global _print_lock
+    _print_lock = anyio.Lock()
+
+    eval_agents = make_eval_agents(domain)
+
+    if resume:
+        pivoted, start_cycle = resume_state()
+        print(f"  Resuming: skipping {len(pivoted)} previously evaluated concept(s).")
+        print(f"  Starting at cycle {start_cycle}.")
+    else:
+        pivoted, start_cycle = [], 1
 
     print("=" * 60)
     print("  SERIAL STARTUP TEAM  —  race · validate · pivot")
     print(f"  GO threshold: {GO_THRESHOLD}/30 (min 6 per axis)")
+    if domain:
+        print(f"  Domain filter: {domain}")
     print("=" * 60)
 
-    for cycle in range(1, max_cycles + 1):
+    for cycle in range(start_cycle, start_cycle + max_cycles):
         print(f"\n{'═'*60}")
-        print(f"  CYCLE {cycle}/{max_cycles}  —  racing 3 concepts in parallel")
+        print(f"  CYCLE {cycle}  —  racing 3 concepts in parallel")
         print(f"{'═'*60}")
 
-        winner, is_go = await run_cycle(cycle, pivoted)
+        winner, is_go = await run_cycle(cycle, pivoted, eval_agents)
         verdict = "GO" if is_go else "PIVOT"
 
         print(f"\n  Winner : {winner['concept']}")
@@ -393,6 +488,7 @@ async def main(max_cycles: int = 3) -> None:
             "tech_score":   winner["tech_score"],
             "combined": winner["combined"],
             "verdict": verdict,
+            **({"domain": domain} if domain else {}),
         })
 
         if is_go:
@@ -404,13 +500,15 @@ async def main(max_cycles: int = 3) -> None:
             else:
                 print("  Scaffold skipped — marking as pivot.")
                 pivoted.append(winner["concept"])
-                if cycle < max_cycles:
+                cycle_rel = cycle - start_cycle + 1
+                if cycle_rel < max_cycles:
                     print(f"\n↺ Continuing ({len(pivoted)} ruled out)...")
                     continue
             break
 
         pivoted.append(winner["concept"])
-        if cycle < max_cycles:
+        cycle_rel = cycle - start_cycle + 1
+        if cycle_rel < max_cycles:
             print(f"\n↺ Pivoting ({len(pivoted)} ruled out so far)...")
         else:
             print(f"\n✗ Reached max cycles ({max_cycles}). Use --cycles to extend.")
@@ -428,5 +526,21 @@ if __name__ == "__main__":
         "--cycles", type=int, default=3,
         help="Max pivot cycles before stopping (default: 3)",
     )
+    parser.add_argument(
+        "--domain", type=str, default=None,
+        help="Vertical to focus on (e.g. fintech, health, SaaS, edtech)",
+    )
+    parser.add_argument(
+        "--resume", action="store_true",
+        help="Load deal_log.json and skip already-evaluated concepts",
+    )
+    parser.add_argument(
+        "--report", action="store_true",
+        help="Pretty-print deal_log.json as a table and exit",
+    )
     args = parser.parse_args()
-    anyio.run(main, args.cycles)
+
+    if args.report:
+        print_report()
+    else:
+        anyio.run(main, args.cycles, args.domain, args.resume)
