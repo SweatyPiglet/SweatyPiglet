@@ -245,11 +245,18 @@ def append_deal(entry: dict) -> None:
     print(f"  [deal_log.json — {len(log)} entries]")
 
 
-def human_checkpoint(concept: str) -> bool:
+def human_checkpoint(concept: str, dry_run: bool = False) -> bool:
     print(f"\n{'─'*50}")
     print(f"  HUMAN CHECKPOINT — concept: {concept}")
+    if dry_run:
+        print("  (dry-run) Auto-skipping scaffold.")
+        return False
     print(f"  Scores passed. Approve scaffold? [y/N] ", end="", flush=True)
-    return input().strip().lower() == "y"
+    try:
+        return input().strip().lower() == "y"
+    except EOFError:
+        print("n  (non-interactive — defaulting to skip)")
+        return False
 
 
 def print_report() -> None:
@@ -543,7 +550,7 @@ async def main(max_cycles: int, domain: str | None, resume: bool, dry_run: bool 
 
         if is_go:
             # ── Human checkpoint ──
-            if human_checkpoint(winner["concept"]):
+            if human_checkpoint(winner["concept"], dry_run):
                 output_dir = await scaffold_mvp(winner["concept"], cycle, dry_run)
                 await write_pitch(winner["concept"], output_dir, dry_run)
                 print(f"\n✓ MVP + pitch ready. Check ./{MVP_OUTPUT_DIR}/")
