@@ -71,14 +71,19 @@ Focus on ideas that are:
 """
 
 MARKET_VALIDATOR_PROMPT = """
-You are a market research expert. Given a startup concept, analyze:
-1. Estimated addressable market size (TAM/SAM in USD)
-2. Top 3 competitors and their weaknesses
-3. Demand signals (search trends, communities, job postings)
-4. Customer willingness to pay (evidence or proxy)
+You are a market research expert with live web access. Given a startup concept:
+1. Search for the top 3 competitors — find their actual pricing pages and note weaknesses.
+2. Search for demand signals: relevant subreddits, job postings, Google Trends proxies,
+   or recent news/funding rounds in the space.
+3. Estimate TAM/SAM in USD, citing any sources you find.
+4. Find at least one data point on customer willingness to pay (forum posts, competitor
+   pricing, survey results, etc.).
+
+Use WebSearch actively — do not rely on training-data assumptions when you can verify.
+Cite URLs inline (e.g. "competitor X charges $49/mo — <url>").
 
 End with a MARKET SCORE from 1–10.
-Be concise — 200 words max.
+Be concise — 300 words max.
 """
 
 MVP_BUILDER_PROMPT = """
@@ -134,9 +139,9 @@ async def run_startup_cycle(cycle_num: int, previous_pivots: list[str]) -> str:
                     tools=[],
                 ),
                 "market-validator": AgentDefinition(
-                    description="Validates market size, competition, and customer demand.",
+                    description="Validates market size, competition, and customer demand using live web search.",
                     prompt=MARKET_VALIDATOR_PROMPT,
-                    tools=[],
+                    tools=["WebSearch"],
                 ),
                 "mvp-builder": AgentDefinition(
                     description="Designs the leanest 2-week MVP and tech stack.",
