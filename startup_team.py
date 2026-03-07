@@ -40,12 +40,17 @@ Usage
 
     # Pretty-print the deal log as a table
     python startup_team.py --report
+
+    # Dry run — no API calls, mock scores, tests the loop end-to-end
+    python startup_team.py --dry-run
+    python startup_team.py --dry-run --cycles 5 --resume --report
 """
 
 import anyio
 import argparse
 import json
 import os
+import random
 import re
 from datetime import datetime, timezone
 
@@ -286,6 +291,38 @@ def resume_state() -> tuple[list[str], int]:
     next_cycle = max(e.get("cycle", 0) for e in log) + 1
     return concepts, next_cycle
 
+# ── Dry-run mocks ────────────────────────────────────────────────────────────
+
+_DRY_RUN_CONCEPTS = [
+    "AI Invoice Tracker", "Compliance Copilot", "Micro-SaaS Launcher",
+    "Churn Predictor Pro", "API Cost Guard", "Niche Job Board Kit",
+    "Solo Founder CRM", "Waitlist Engine", "B2B Referral Rails",
+    "DocuSign Rival Lite",
+]
+_dry_run_used: list[str] = []
+
+
+def _mock_lane(slot: int, avoid: list[str]) -> dict:
+    """Return a deterministic-ish mock evaluation result without any API call."""
+    pool = [c for c in _DRY_RUN_CONCEPTS if c not in avoid and c not in _dry_run_used]
+    if not pool:
+        pool = _DRY_RUN_CONCEPTS  # exhausted; allow repeats
+    concept = pool[slot % len(pool)]
+    _dry_run_used.append(concept)
+    rng = random.Random(concept + str(slot))
+    m, p, t = rng.randint(4, 10), rng.randint(4, 10), rng.randint(4, 10)
+    print(f"  [Lane {slot}] (dry-run) mock concept: {concept}  MKT={m} REV={p} TEC={t}", flush=True)
+    return {
+        "slot": slot,
+        "concept": concept,
+        "market_score": m,
+        "profit_score": p,
+        "tech_score":   t,
+        "combined": m + p + t,
+        "text": f"CONCEPT: {concept}\nMARKET SCORE: {m}/10\nPROFIT SCORE: {p}/10\nTECH SCORE: {t}/10",
+    }
+
+
 # ── Agent runners ─────────────────────────────────────────────────────────────
 
 # Shared print lock so parallel lanes don't interleave output lines
@@ -299,8 +336,12 @@ def _progress(slot: int, text: str) -> None:
         print(f"  [Lane {slot}] {snippet}", flush=True)
 
 
-async def evaluate_lane(slot: int, avoid: list[str], eval_agents: dict) -> dict:
+async def evaluate_lane(slot: int, avoid: list[str], eval_agents: dict, dry_run: bool = False) -> dict:
     """One parallel lane: generate a concept + validate it across three axes."""
+    if dry_run:
+        await anyio.sleep(0.05 * slot)  # slight stagger so output is readable
+        return _mock_lane(slot, avoid)
+
     avoid_note = (
         f"\nDo NOT generate any of these already-rejected concepts: {', '.join(avoid)}"
         if avoid else ""
@@ -349,12 +390,15 @@ async def evaluate_lane(slot: int, avoid: list[str], eval_agents: dict) -> dict:
     }
 
 
-async def scaffold_mvp(concept: str, cycle: int) -> str:
+async def scaffold_mvp(concept: str, cycle: int, dry_run: bool = False) -> str:
     """Run mvp-builder with Write + Bash in a dedicated output directory."""
     safe = re.sub(r"[^\w]", "_", concept[:30])
     output_dir = os.path.join(MVP_OUTPUT_DIR, f"cycle_{cycle}_{safe}")
     os.makedirs(output_dir, exist_ok=True)
     print(f"\n  Scaffolding into ./{output_dir} ...")
+    if dry_run:
+        print("  (dry-run) Skipping mvp-builder API call — no files written.")
+        return output_dir
 
     async for msg in query(
         prompt=f"Scaffold the MVP for: {concept}",
@@ -375,9 +419,12 @@ async def scaffold_mvp(concept: str, cycle: int) -> str:
     return output_dir
 
 
-async def write_pitch(concept: str, output_dir: str) -> None:
+async def write_pitch(concept: str, output_dir: str, dry_run: bool = False) -> None:
     """Run pitch-writer and save the pitch to the scaffold directory."""
     print(f"\n  Generating investor pitch for: {concept} ...")
+    if dry_run:
+        print("  (dry-run) Skipping pitch-writer API call.")
+        return
     pitch_text = ""
     async for msg in query(
         prompt=f"Write an investor pitch for: {concept}",
@@ -404,13 +451,14 @@ async def run_cycle(
     cycle_num: int,
     pivoted: list[str],
     eval_agents: dict,
+    dry_run: bool = False,
 ) -> tuple[dict, bool]:
     """Horse-race 3 lanes in parallel, return (winner, is_go)."""
     lanes: list[dict] = []
 
     async with anyio.create_task_group() as tg:
         async def run(slot: int) -> None:
-            result = await evaluate_lane(slot, pivoted, eval_agents)
+            result = await evaluate_lane(slot, pivoted, eval_agents, dry_run)
             lanes.append(result)
 
         for s in range(1, 4):
@@ -441,7 +489,7 @@ async def run_cycle(
     return winner, is_go
 
 
-async def main(max_cycles: int, domain: str | None, resume: bool) -> None:
+async def main(max_cycles: int, domain: str | None, resume: bool, dry_run: bool = False) -> None:
     global _print_lock
     _print_lock = anyio.Lock()
 
@@ -459,6 +507,8 @@ async def main(max_cycles: int, domain: str | None, resume: bool) -> None:
     print(f"  GO threshold: {GO_THRESHOLD}/30 (min 6 per axis)")
     if domain:
         print(f"  Domain filter: {domain}")
+    if dry_run:
+        print("  *** DRY RUN — no API calls, mock scores ***")
     print("=" * 60)
 
     for cycle in range(start_cycle, start_cycle + max_cycles):
@@ -466,7 +516,7 @@ async def main(max_cycles: int, domain: str | None, resume: bool) -> None:
         print(f"  CYCLE {cycle}  —  racing 3 concepts in parallel")
         print(f"{'═'*60}")
 
-        winner, is_go = await run_cycle(cycle, pivoted, eval_agents)
+        winner, is_go = await run_cycle(cycle, pivoted, eval_agents, dry_run)
         verdict = "GO" if is_go else "PIVOT"
 
         print(f"\n  Winner : {winner['concept']}")
@@ -494,8 +544,8 @@ async def main(max_cycles: int, domain: str | None, resume: bool) -> None:
         if is_go:
             # ── Human checkpoint ──
             if human_checkpoint(winner["concept"]):
-                output_dir = await scaffold_mvp(winner["concept"], cycle)
-                await write_pitch(winner["concept"], output_dir)
+                output_dir = await scaffold_mvp(winner["concept"], cycle, dry_run)
+                await write_pitch(winner["concept"], output_dir, dry_run)
                 print(f"\n✓ MVP + pitch ready. Check ./{MVP_OUTPUT_DIR}/")
             else:
                 print("  Scaffold skipped — marking as pivot.")
@@ -538,9 +588,13 @@ if __name__ == "__main__":
         "--report", action="store_true",
         help="Pretty-print deal_log.json as a table and exit",
     )
+    parser.add_argument(
+        "--dry-run", action="store_true", dest="dry_run",
+        help="Mock all API calls with random scores — no ANTHROPIC_API_KEY needed",
+    )
     args = parser.parse_args()
 
     if args.report:
         print_report()
     else:
-        anyio.run(main, args.cycles, args.domain, args.resume)
+        anyio.run(main, args.cycles, args.domain, args.resume, args.dry_run)
