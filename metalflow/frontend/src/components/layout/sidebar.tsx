@@ -2,12 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Package, Warehouse, Truck } from 'lucide-react';
+import { LayoutDashboard, Package, Warehouse, Truck, AlertTriangle, Upload } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const navItems = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, disabled: false },
   { href: '/dashboard/inventory', label: 'Inventory', icon: Package, disabled: false },
+  { href: '/dashboard/alerts', label: 'Alerts', icon: AlertTriangle, disabled: false },
   { href: '/dashboard/warehouses', label: 'Warehouses', icon: Warehouse, disabled: true },
   { href: '/dashboard/shipments', label: 'Shipments', icon: Truck, disabled: true },
 ];

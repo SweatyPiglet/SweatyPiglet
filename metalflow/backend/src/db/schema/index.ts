@@ -6,3 +6,5 @@ export * from './inventory-items.js';
 export * from './trades.js';
 export * from './shipments.js';
 export * from './agent-tasks.js';
+export * from './uploads.js';
+export * from './discrepancies.js';

@@ -1,6 +1,6 @@
 # MetalFlow Roadmap
 
-## Phase 0: Scaffold (Current)
+## Phase 0: Scaffold (Complete)
 - [x] Monorepo setup (pnpm workspaces)
 - [x] Docker Compose (PostgreSQL + Redis)
 - [x] Database schema (Drizzle ORM)
@@ -10,14 +10,14 @@
 - [x] Frontend shell (Next.js 15, dashboard, inventory table)
 - [x] CI pipeline (GitHub Actions)
 
-## Phase 1: Inventory SaaS — The Wedge (Weeks 2-6)
-- [ ] INGEST agent: CSV upload + email parsing
-- [ ] RECON agent: cross-reference counterparty inventory
-- [ ] Full inventory dashboard with upload interface
-- [ ] Discrepancy alerts UI
-- [ ] Customer onboarding flow
-- [ ] Real authentication (Supabase Auth or similar)
-- [ ] Production deployment (Vercel + managed PostgreSQL)
+## Phase 1: Inventory SaaS — The Wedge (Current)
+- [x] INGEST agent: CSV upload + email parsing
+- [x] RECON agent: cross-reference counterparty inventory
+- [x] Full inventory dashboard with upload interface
+- [x] Discrepancy alerts UI
+- [x] Customer onboarding flow
+- [x] Real authentication (Supabase Auth)
+- [x] Production deployment config (Vercel + Supabase + Railway)
 
 ## Phase 2: Data Intelligence (Weeks 7-12)
 - [ ] INTEL agent: anonymized data aggregation

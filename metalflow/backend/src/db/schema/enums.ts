@@ -48,3 +48,24 @@ export const userRole = pgEnum('user_role', [
   'operator',
   'viewer',
 ]);
+
+export const uploadStatus = pgEnum('upload_status', [
+  'pending',
+  'processing',
+  'completed',
+  'failed',
+]);
+
+export const discrepancyStatus = pgEnum('discrepancy_status', [
+  'open',
+  'acknowledged',
+  'resolved',
+  'dismissed',
+]);
+
+export const discrepancyType = pgEnum('discrepancy_type', [
+  'quantity_mismatch',
+  'missing_item',
+  'extra_item',
+  'price_mismatch',
+]);
