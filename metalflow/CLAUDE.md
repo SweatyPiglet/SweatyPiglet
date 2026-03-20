@@ -11,6 +11,7 @@ MetalFlow is an AI-native commodities marketplace. Phase 1 wedge: free inventory
 - **Database**: PostgreSQL 16 via Drizzle ORM (postgres.js driver)
 - **Queue**: BullMQ + Redis 7 (via ioredis)
 - **Frontend**: Next.js 15 (App Router) + Tailwind CSS 4 + shadcn/ui + Zustand
+- **Auth**: Supabase Auth (optional, falls back to dev token)
 - **AI**: Anthropic Claude API for agent reasoning
 
 ## Conventions
@@ -18,7 +19,7 @@ MetalFlow is an AI-native commodities marketplace. Phase 1 wedge: free inventory
 - All code in TypeScript, strict mode
 - Database schema in `backend/src/db/schema/`
 - API routes in `backend/src/routes/`
-- Agent stubs in `backend/src/agents/`
+- Agents in `backend/src/agents/` (all 8 fully implemented)
 - Use zod for all input validation
 - File naming: kebab-case
 - Component naming: PascalCase
@@ -29,18 +30,50 @@ MetalFlow is an AI-native commodities marketplace. Phase 1 wedge: free inventory
 
 ```
 metalflow/
-├── agents/          # Agent personality definitions (markdown)
+├── agents/              # Agent personality definitions (markdown)
 ├── backend/src/
-│   ├── agents/      # Agent runtime code
-│   ├── db/          # Database connection, schema, seed
-│   ├── lib/         # Shared utilities (env validation)
-│   ├── middleware/   # Hono middleware
-│   └── routes/      # API route handlers
+│   ├── agents/          # Agent runtime code (8 agents)
+│   │   ├── orchestrator.ts  # Task dispatch and coordination
+│   │   ├── ingest.ts        # CSV upload, email parsing
+│   │   ├── recon.ts         # Inventory reconciliation
+│   │   ├── match.ts         # Buyer-seller matching
+│   │   ├── logistics.ts     # Rate shopping, route optimization
+│   │   ├── intel.ts         # Market reports, price analysis
+│   │   ├── comply.ts        # Audit trail, compliance checks
+│   │   └── success.ts       # Onboarding, health scores
+│   ├── db/
+│   │   ├── schema/      # 12 tables: users, warehouses, counterparties,
+│   │   │                #   inventory_items, trades, shipments, agent_tasks,
+│   │   │                #   uploads, discrepancies, market_reports,
+│   │   │                #   match_suggestions, billing_plans, subscriptions,
+│   │   │                #   audit_log
+│   │   ├── seed.ts      # Demo data (4 operators, 5 counterparties, 26 items)
+│   │   └── index.ts     # Drizzle client export
+│   ├── lib/             # Shared utilities (env validation)
+│   ├── middleware/
+│   │   ├── supabase-auth.ts   # JWT + dev token auth
+│   │   └── error-handler.ts   # Global error handling
+│   └── routes/          # 10 route modules
+│       ├── auth.ts          # Login, onboarding
+│       ├── inventory.ts     # CRUD
+│       ├── warehouses.ts    # List/detail
+│       ├── uploads.ts       # CSV upload + INGEST agent
+│       ├── discrepancies.ts # Alerts CRUD
+│       ├── dashboard.ts     # KPI stats
+│       ├── market.ts        # Reports, prices, supply-demand
+│       ├── matches.ts       # Match suggestions
+│       ├── billing.ts       # Plans, subscriptions
+│       ├── shipments.ts     # CRUD + rate shop + optimize
+│       └── audit.ts         # Audit log + compliance checks
 ├── frontend/src/
-│   ├── app/         # Next.js App Router pages
-│   ├── components/  # React components (ui/, layout/)
-│   ├── lib/         # Client utilities (api client, cn helper)
-│   └── store/       # Zustand stores
+│   ├── app/
+│   │   ├── dashboard/       # 8 pages: home, inventory, alerts,
+│   │   │                    #   analytics, matches, billing,
+│   │   │                    #   shipments, warehouses
+│   │   └── onboard/         # 2-step onboarding wizard
+│   ├── components/          # React components (ui/, layout/)
+│   ├── lib/                 # API client, Supabase client, cn helper
+│   └── store/               # 7 Zustand stores
 └── docker-compose.yml
 ```
 
@@ -48,13 +81,13 @@ metalflow/
 
 8 specialized agents, each defined in `/agents/*.md`:
 - **ORCH** — Orchestrator, coordinates all agents
-- **INGEST** — Data ingestion and normalization
-- **RECON** — Inventory reconciliation
-- **MATCH** — Supply-demand matching
-- **LOGISTICS** — Freight and shipment coordination
-- **INTEL** — Market intelligence and reporting
-- **COMPLY** — Regulatory compliance monitoring
-- **SUCCESS** — Customer onboarding and support
+- **INGEST** — CSV parsing, email extraction, column mapping
+- **RECON** — Quantity/price mismatch detection, duplicate finding
+- **MATCH** — Buyer-seller scoring (geography, history, price)
+- **LOGISTICS** — Rate shopping, route optimization, tracking
+- **INTEL** — Market reports, price analysis, supply-demand
+- **COMPLY** — Audit trail, compliance checks, regulatory monitoring
+- **SUCCESS** — Onboarding status, health scoring, usage summaries
 
 ## Running Locally
 
@@ -68,13 +101,39 @@ pnpm dev                    # Start backend (4000) + frontend (3000)
 
 ## Testing
 
-- Backend: `pnpm --filter backend tsc --noEmit` (typecheck)
-- Frontend: `pnpm --filter frontend build` (build check)
+- Backend: `cd metalflow/backend && npx tsc --noEmit`
+- Frontend: `cd metalflow/frontend && npx next build`
 - API: `curl http://localhost:4000/api/health`
+
+## API Routes
+
+All protected routes require `Authorization: Bearer metalflow-dev-token` (or Supabase JWT).
+
+| Route | Methods | Description |
+|-------|---------|-------------|
+| `/api/health` | GET | Database health check |
+| `/api/auth/login` | POST | Login (dev stub) |
+| `/api/auth/onboard` | POST | Create user + warehouse |
+| `/api/inventory` | GET, POST, PATCH, DELETE | Inventory CRUD |
+| `/api/warehouses` | GET | Warehouse list/detail |
+| `/api/uploads/csv` | POST | CSV upload → INGEST + RECON |
+| `/api/discrepancies` | GET, PATCH | Alert management |
+| `/api/dashboard/stats` | GET | KPI dashboard data |
+| `/api/market/reports` | GET, POST | Market intelligence |
+| `/api/market/prices` | GET | Price analysis |
+| `/api/market/supply-demand` | GET | Supply vs demand |
+| `/api/matches` | GET, POST, PATCH | Match suggestions |
+| `/api/billing/plans` | GET | Available plans |
+| `/api/billing/subscribe` | POST | Subscribe to plan |
+| `/api/shipments` | GET, POST, PATCH | Shipment management |
+| `/api/shipments/rate-shop` | POST | Carrier rate quotes |
+| `/api/audit` | GET | Audit trail |
+| `/api/audit/compliance-check` | POST | Run compliance scan |
 
 ## Key Decisions
 
 - Use `postgres` package (postgres.js), NOT `pg` (node-postgres)
 - Drizzle import path: `drizzle-orm/postgres-js`
-- Auth is a stub in Phase 0 (`Bearer metalflow-dev-token`)
-- All agent actions require human approval in Phase 1
+- Auth supports both Supabase JWT and dev token (`Bearer metalflow-dev-token`)
+- All agent logic runs synchronously in-process (Phase 1-3); BullMQ queue available for async
+- Billing is Stripe-ready with stub (no real charges in dev mode)
