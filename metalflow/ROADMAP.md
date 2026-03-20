@@ -27,12 +27,12 @@
 - [x] MATCH agent: basic supply-demand suggestions
 - [x] Expand to 3+ warehouse operators (4 operators, 5 counterparties)
 
-## Phase 3: Logistics Integration (Weeks 13-20)
-- [ ] LOGISTICS agent: Uber Freight API integration
-- [ ] Shipment scheduling and tracking UI
-- [ ] Route optimization engine
-- [ ] COMPLY agent: transaction monitoring + audit trail
-- [ ] Real-time WebSocket updates
+## Phase 3: Logistics Integration (Complete)
+- [x] LOGISTICS agent: rate shopping, route optimization, shipment tracking
+- [x] Shipment scheduling and tracking UI with status progression
+- [x] Route optimization engine with consolidation detection
+- [x] COMPLY agent: transaction monitoring, compliance checks, audit trail
+- [x] Audit log table and API
 
 ## Phase 4: Network Effects (Weeks 21+)
 - [ ] Full buyer-seller marketplace

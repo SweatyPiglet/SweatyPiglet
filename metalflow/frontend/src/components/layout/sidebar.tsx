@@ -21,8 +21,8 @@ const navItems = [
   { href: '/dashboard/analytics', label: 'Analytics', icon: BarChart3, disabled: false },
   { href: '/dashboard/matches', label: 'Matches', icon: Handshake, disabled: false },
   { href: '/dashboard/billing', label: 'Billing', icon: CreditCard, disabled: false },
+  { href: '/dashboard/shipments', label: 'Shipments', icon: Truck, disabled: false },
   { href: '/dashboard/warehouses', label: 'Warehouses', icon: Warehouse, disabled: true },
-  { href: '/dashboard/shipments', label: 'Shipments', icon: Truck, disabled: true },
 ];
 
 export function Sidebar() {
