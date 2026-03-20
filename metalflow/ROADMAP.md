@@ -10,7 +10,7 @@
 - [x] Frontend shell (Next.js 15, dashboard, inventory table)
 - [x] CI pipeline (GitHub Actions)
 
-## Phase 1: Inventory SaaS — The Wedge (Current)
+## Phase 1: Inventory SaaS — The Wedge (Complete)
 - [x] INGEST agent: CSV upload + email parsing
 - [x] RECON agent: cross-reference counterparty inventory
 - [x] Full inventory dashboard with upload interface
@@ -19,13 +19,13 @@
 - [x] Real authentication (Supabase Auth)
 - [x] Production deployment config (Vercel + Supabase + Railway)
 
-## Phase 2: Data Intelligence (Weeks 7-12)
-- [ ] INTEL agent: anonymized data aggregation
-- [ ] Market insight reports (weekly supply-demand)
-- [ ] Analytics dashboard for traders
-- [ ] Stripe billing (SaaS + data subscriptions)
-- [ ] MATCH agent: basic supply-demand suggestions
-- [ ] Expand to 3+ warehouse operators
+## Phase 2: Data Intelligence (Current)
+- [x] INTEL agent: anonymized data aggregation
+- [x] Market insight reports (weekly supply-demand)
+- [x] Analytics dashboard for traders
+- [x] Stripe billing (SaaS + data subscriptions)
+- [x] MATCH agent: basic supply-demand suggestions
+- [x] Expand to 3+ warehouse operators (4 operators, 5 counterparties)
 
 ## Phase 3: Logistics Integration (Weeks 13-20)
 - [ ] LOGISTICS agent: Uber Freight API integration

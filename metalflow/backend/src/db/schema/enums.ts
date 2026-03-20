@@ -69,3 +69,9 @@ export const discrepancyType = pgEnum('discrepancy_type', [
   'extra_item',
   'price_mismatch',
 ]);
+
+export const reportFrequency = pgEnum('report_frequency', [
+  'daily',
+  'weekly',
+  'monthly',
+]);

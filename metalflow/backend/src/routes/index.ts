@@ -6,6 +6,9 @@ import { auth } from './auth.js';
 import { uploadRoutes } from './uploads.js';
 import { discrepancyRoutes } from './discrepancies.js';
 import { dashboard } from './dashboard.js';
+import { market } from './market.js';
+import { matches } from './matches.js';
+import { billing } from './billing.js';
 import { supabaseAuth } from '../middleware/supabase-auth.js';
 
 const api = new Hono();
@@ -14,16 +17,22 @@ const api = new Hono();
 api.route('/health', health);
 api.route('/auth', auth);
 
-// Protected routes (supports both Supabase JWT and dev token)
+// Protected routes
 api.use('/inventory/*', supabaseAuth);
 api.use('/warehouses/*', supabaseAuth);
 api.use('/uploads/*', supabaseAuth);
 api.use('/discrepancies/*', supabaseAuth);
 api.use('/dashboard/*', supabaseAuth);
+api.use('/market/*', supabaseAuth);
+api.use('/matches/*', supabaseAuth);
+api.use('/billing/*', supabaseAuth);
 api.route('/inventory', inventory);
 api.route('/warehouses', warehouseRoutes);
 api.route('/uploads', uploadRoutes);
 api.route('/discrepancies', discrepancyRoutes);
 api.route('/dashboard', dashboard);
+api.route('/market', market);
+api.route('/matches', matches);
+api.route('/billing', billing);
 
 export { api };
