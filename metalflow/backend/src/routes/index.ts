@@ -11,6 +11,8 @@ import { matches } from './matches.js';
 import { billing } from './billing.js';
 import { shipmentRoutes } from './shipments.js';
 import { audit } from './audit.js';
+import { counterpartyRoutes } from './counterparties.js';
+import { orchestrator } from './orchestrator.js';
 import { supabaseAuth } from '../middleware/supabase-auth.js';
 
 const api = new Hono();
@@ -30,6 +32,8 @@ api.use('/matches/*', supabaseAuth);
 api.use('/billing/*', supabaseAuth);
 api.use('/shipments/*', supabaseAuth);
 api.use('/audit/*', supabaseAuth);
+api.use('/counterparties/*', supabaseAuth);
+api.use('/orchestrator/*', supabaseAuth);
 api.route('/inventory', inventory);
 api.route('/warehouses', warehouseRoutes);
 api.route('/uploads', uploadRoutes);
@@ -40,5 +44,7 @@ api.route('/matches', matches);
 api.route('/billing', billing);
 api.route('/shipments', shipmentRoutes);
 api.route('/audit', audit);
+api.route('/counterparties', counterpartyRoutes);
+api.route('/orchestrator', orchestrator);
 
 export { api };

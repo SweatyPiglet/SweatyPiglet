@@ -11,6 +11,8 @@ const CARRIERS = [
   { name: 'Appalachian Haulers', ratePerTonMile: 0.14, maxTons: 22, reliability: 0.92 },
   { name: 'Southeastern Logistics', ratePerTonMile: 0.11, maxTons: 28, reliability: 0.97 },
   { name: 'River City Transport', ratePerTonMile: 0.13, maxTons: 24, reliability: 0.90 },
+  { name: 'Gulf Coast Flatbed Express', ratePerTonMile: 0.10, maxTons: 30, reliability: 0.93 },
+  { name: 'Steel Belt Haulers', ratePerTonMile: 0.09, maxTons: 40, reliability: 0.91 },
 ];
 
 // Simple distance estimation (Haversine in miles between two lat/lng points)
@@ -26,13 +28,39 @@ function estimateDistance(lat1: number, lng1: number, lat2: number, lng2: number
 
 // City coordinates for route estimation
 const CITY_COORDS: Record<string, { lat: number; lng: number }> = {
+  // Tennessee (original)
   'Nashville': { lat: 36.1627, lng: -86.7816 },
   'Memphis': { lat: 35.1495, lng: -90.0490 },
   'Chattanooga': { lat: 35.0456, lng: -85.3097 },
   'Knoxville': { lat: 35.9606, lng: -83.9207 },
-  'Atlanta': { lat: 33.7490, lng: -84.3880 },
   'New Johnsonville': { lat: 36.0212, lng: -87.9667 },
   'Camden': { lat: 36.0587, lng: -88.0978 },
+  // Georgia
+  'Atlanta': { lat: 33.7490, lng: -84.3880 },
+  'Savannah': { lat: 32.0809, lng: -81.0912 },
+  'Augusta': { lat: 33.4735, lng: -81.9748 },
+  'Macon': { lat: 32.8407, lng: -83.6324 },
+  // Alabama
+  'Birmingham': { lat: 33.5207, lng: -86.8025 },
+  'Huntsville': { lat: 34.7304, lng: -86.5861 },
+  'Mobile': { lat: 30.6954, lng: -88.0399 },
+  // Mississippi
+  'Jackson': { lat: 32.2988, lng: -90.1848 },
+  'Gulfport': { lat: 30.3674, lng: -89.0928 },
+  // South Carolina
+  'Charleston': { lat: 32.7765, lng: -79.9311 },
+  'Columbia': { lat: 34.0007, lng: -81.0348 },
+  // North Carolina
+  'Charlotte': { lat: 35.2271, lng: -80.8431 },
+  'Raleigh': { lat: 35.7796, lng: -78.6382 },
+  // Kentucky
+  'Louisville': { lat: 38.2527, lng: -85.7585 },
+  'Lexington': { lat: 38.0406, lng: -84.5037 },
+  // Major metal industry hubs
+  'Houston': { lat: 29.7604, lng: -95.3698 },
+  'Chicago': { lat: 41.8781, lng: -87.6298 },
+  'Pittsburgh': { lat: 40.4406, lng: -79.9959 },
+  'St. Louis': { lat: 38.6270, lng: -90.1994 },
 };
 
 export class LogisticsAgent extends BaseAgent {

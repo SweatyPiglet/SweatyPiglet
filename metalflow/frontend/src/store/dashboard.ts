@@ -1,12 +1,28 @@
 import { create } from 'zustand';
 import { apiFetch } from '@/lib/api-client';
 
+interface TopCounterparty {
+  id: string;
+  name: string;
+  trustScore: string;
+  totalReviews: number;
+  type: string;
+}
+
+interface MaterialBreakdown {
+  category: string;
+  itemCount: number;
+  totalQuantity: string;
+}
+
 interface DashboardStats {
   inventory: { totalItems: number; totalQuantity: string };
   warehouses: number;
   pendingShipments: number;
   totalUploads: number;
   openDiscrepancies: number;
+  topCounterparties: TopCounterparty[];
+  materialBreakdown: MaterialBreakdown[];
 }
 
 interface DashboardStore {

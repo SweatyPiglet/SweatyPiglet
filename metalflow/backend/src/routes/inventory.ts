@@ -40,6 +40,7 @@ const createSchema = z.object({
   pricePerUnit: z.string().optional(),
   status: z.enum(['available', 'reserved', 'sold', 'in_transit']).default('available'),
   locationInYard: z.string().max(100).optional(),
+  materialCategory: z.enum(['sand_gravel', 'limestone', 'steel', 'aluminum', 'copper', 'other']).default('sand_gravel'),
 });
 
 inventory.post('/', async (c) => {
@@ -64,6 +65,7 @@ const updateSchema = z.object({
   pricePerUnit: z.string().optional(),
   status: z.enum(['available', 'reserved', 'sold', 'in_transit']).optional(),
   locationInYard: z.string().max(100).optional(),
+  materialCategory: z.enum(['sand_gravel', 'limestone', 'steel', 'aluminum', 'copper', 'other']).optional(),
 });
 
 inventory.patch('/:id', async (c) => {

@@ -75,3 +75,12 @@ export const reportFrequency = pgEnum('report_frequency', [
   'weekly',
   'monthly',
 ]);
+
+export const materialCategory = pgEnum('material_category', [
+  'sand_gravel',
+  'limestone',
+  'steel',
+  'aluminum',
+  'copper',
+  'other',
+]);

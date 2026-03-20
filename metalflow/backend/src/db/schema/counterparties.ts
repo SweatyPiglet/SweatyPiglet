@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, text, timestamp } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, text, timestamp, numeric, integer } from 'drizzle-orm/pg-core';
 import { counterpartyType } from './enums.js';
 
 export const counterparties = pgTable('counterparties', {
@@ -10,6 +10,8 @@ export const counterparties = pgTable('counterparties', {
   addressCity: varchar('address_city', { length: 100 }),
   addressState: varchar('address_state', { length: 2 }),
   notes: text('notes'),
+  trustScore: numeric('trust_score', { precision: 4, scale: 2 }),
+  totalReviews: integer('total_reviews').default(0).notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });

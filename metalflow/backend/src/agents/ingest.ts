@@ -13,6 +13,19 @@ interface CsvRow {
   pricePerUnit?: string;
   locationInYard?: string;
   status?: string;
+  materialCategory?: string;
+}
+
+const VALID_CATEGORIES = ['sand_gravel', 'limestone', 'steel', 'aluminum', 'copper', 'other'] as const;
+
+function detectMaterialCategory(name: string): (typeof VALID_CATEGORIES)[number] {
+  const lower = name.toLowerCase();
+  if (/steel|rebar|i-beam|hrc|crs|galvanized/.test(lower)) return 'steel';
+  if (/aluminum|aluminium|billet/.test(lower)) return 'aluminum';
+  if (/copper|cathode/.test(lower)) return 'copper';
+  if (/limestone|crusher run|screenings/.test(lower)) return 'limestone';
+  if (/sand|gravel|rip rap|river rock|pea gravel|fill|base gravel|washed/.test(lower)) return 'sand_gravel';
+  return 'other';
 }
 
 const VALID_UNITS = ['ton', 'cubic_yard', 'pound', 'each'] as const;
@@ -133,6 +146,11 @@ const COLUMN_MAP: Record<string, keyof CsvRow> = {
   yard: 'locationInYard',
   bay: 'locationInYard',
   status: 'status',
+  category: 'materialCategory',
+  material_category: 'materialCategory',
+  'material category': 'materialCategory',
+  materialcategory: 'materialCategory',
+  type: 'materialCategory',
 };
 
 function mapRow(raw: Record<string, string>): Partial<CsvRow> {
@@ -212,6 +230,14 @@ export class IngestAgent extends BaseAgent {
         pricePerUnit = price.toString();
       }
 
+      // Determine material category from CSV column or auto-detect from name
+      let category: (typeof VALID_CATEGORIES)[number] = 'sand_gravel';
+      if (mapped.materialCategory && VALID_CATEGORIES.includes(mapped.materialCategory as (typeof VALID_CATEGORIES)[number])) {
+        category = mapped.materialCategory as (typeof VALID_CATEGORIES)[number];
+      } else {
+        category = detectMaterialCategory(mapped.materialName);
+      }
+
       validItems.push({
         warehouseId,
         materialName: mapped.materialName.trim(),
@@ -222,6 +248,7 @@ export class IngestAgent extends BaseAgent {
         pricePerUnit: pricePerUnit ?? null,
         status: normalizeStatus(mapped.status),
         locationInYard: mapped.locationInYard?.trim() || null,
+        materialCategory: category,
       });
     }
 

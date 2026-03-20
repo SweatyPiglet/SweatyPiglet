@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { sql } from 'drizzle-orm';
+import { sql, eq } from 'drizzle-orm';
 import {
   users,
   warehouses,
@@ -9,6 +9,7 @@ import {
   inventoryItems,
   trades,
   shipments,
+  counterpartyReviews,
 } from './schema/index.js';
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -24,7 +25,7 @@ async function seed() {
   console.log('Seeding database...');
 
   // Truncate all tables in reverse FK order
-  await db.execute(sql`TRUNCATE shipments, trades, inventory_items, counterparties, warehouses, users, agent_tasks, uploads, discrepancies, market_reports, match_suggestions, billing_plans, subscriptions CASCADE`);
+  await db.execute(sql`TRUNCATE counterparty_reviews, shipments, trades, inventory_items, counterparties, warehouses, users, agent_tasks, uploads, discrepancies, market_reports, match_suggestions, billing_plans, subscriptions CASCADE`);
 
   // ─── Operator 1: Cumberland River Aggregates ───
   const [user1] = await db
@@ -134,6 +135,60 @@ async function seed() {
 
   console.log(`[4] ${user4.name} — ${wh4.name}`);
 
+  // ─── Operator 5: Gulf Coast Steel Depot ───
+  const [user5] = await db
+    .insert(users)
+    .values({
+      email: 'ops@gulfcoaststeel.com',
+      name: 'Carlos Reyes',
+      role: 'operator',
+    })
+    .returning();
+
+  const [wh5] = await db
+    .insert(warehouses)
+    .values({
+      name: 'Gulf Coast Steel Depot',
+      addressLine1: '5800 Ship Channel Blvd',
+      city: 'Houston',
+      state: 'TX',
+      zip: '77011',
+      lat: '29.7604',
+      lng: '-95.3698',
+      capacityTons: '60000.00',
+      ownerId: user5.id,
+    })
+    .returning();
+
+  console.log(`[5] ${user5.name} — ${wh5.name}`);
+
+  // ─── Operator 6: Pittsburgh Metals Exchange ───
+  const [user6] = await db
+    .insert(users)
+    .values({
+      email: 'admin@pghmetals.com',
+      name: 'Emily Kowalski',
+      role: 'admin',
+    })
+    .returning();
+
+  const [wh6] = await db
+    .insert(warehouses)
+    .values({
+      name: 'Pittsburgh Metals Exchange',
+      addressLine1: '120 Steel Plaza Way',
+      city: 'Pittsburgh',
+      state: 'PA',
+      zip: '15222',
+      lat: '40.4406',
+      lng: '-79.9959',
+      capacityTons: '45000.00',
+      ownerId: user6.id,
+    })
+    .returning();
+
+  console.log(`[6] ${user6.name} — ${wh6.name}`);
+
   // ─── Counterparties ───
   const [buyer1] = await db
     .insert(counterparties)
@@ -195,7 +250,31 @@ async function seed() {
     })
     .returning();
 
-  console.log(`Created ${5} counterparties`);
+  const [metalBuyer1] = await db
+    .insert(counterparties)
+    .values({
+      name: 'Texas Steel Fabricators',
+      type: 'buyer',
+      contactEmail: 'purchasing@txsteelfab.com',
+      contactPhone: '713-555-0488',
+      addressCity: 'Houston',
+      addressState: 'TX',
+    })
+    .returning();
+
+  const [metalBuyer2] = await db
+    .insert(counterparties)
+    .values({
+      name: 'Midwest Manufacturing Corp',
+      type: 'buyer',
+      contactEmail: 'orders@midwestmfg.com',
+      contactPhone: '312-555-0622',
+      addressCity: 'Chicago',
+      addressState: 'IL',
+    })
+    .returning();
+
+  console.log(`Created ${7} counterparties`);
 
   // ─── Inventory: Warehouse 1 — Cumberland River ───
   const inv1Data = [
@@ -259,7 +338,36 @@ async function seed() {
     .values(inv4Data.map((item) => ({ ...item, warehouseId: wh4.id, unit: 'ton' as const, status: 'available' as const, lastCountedAt: new Date() })))
     .returning();
 
-  console.log(`Created inventory: WH1=${items1.length}, WH2=${items2.length}, WH3=${items3.length}, WH4=${items4.length}`);
+  // ─── Inventory: Warehouse 5 — Gulf Coast Steel Depot ───
+  const inv5Data = [
+    { materialName: 'Hot-Rolled Steel Coil', materialCode: 'HRC-01', quantity: '2500.0000', pricePerUnit: '680.00', locationInYard: 'Bay A1', materialCategory: 'steel' as const },
+    { materialName: 'Cold-Rolled Steel Sheet', materialCode: 'CRS-01', quantity: '1200.0000', pricePerUnit: '780.00', locationInYard: 'Bay A2', materialCategory: 'steel' as const },
+    { materialName: 'Aluminum Sheet 6061', materialCode: 'AL-6061', quantity: '800.0000', pricePerUnit: '2400.00', locationInYard: 'Bay B1', materialCategory: 'aluminum' as const },
+    { materialName: 'Aluminum Extrusion', materialCode: 'AL-EXT', quantity: '400.0000', pricePerUnit: '2800.00', locationInYard: 'Bay B2', materialCategory: 'aluminum' as const },
+    { materialName: 'Copper Cathode', materialCode: 'CU-CAT', quantity: '300.0000', pricePerUnit: '8500.00', locationInYard: 'Secure Vault 1', materialCategory: 'copper' as const },
+    { materialName: 'Rebar #4', materialCode: 'RB-04', quantity: '3500.0000', pricePerUnit: '620.00', locationInYard: 'Yard South', materialCategory: 'steel' as const },
+  ];
+
+  const items5 = await db
+    .insert(inventoryItems)
+    .values(inv5Data.map((item) => ({ ...item, warehouseId: wh5.id, unit: 'ton' as const, status: 'available' as const, lastCountedAt: new Date() })))
+    .returning();
+
+  // ─── Inventory: Warehouse 6 — Pittsburgh Metals Exchange ───
+  const inv6Data = [
+    { materialName: 'Structural Steel I-Beam', materialCode: 'SS-IB', quantity: '1800.0000', pricePerUnit: '750.00', locationInYard: 'Rack A', materialCategory: 'steel' as const },
+    { materialName: 'Steel Plate', materialCode: 'SP-01', quantity: '2200.0000', pricePerUnit: '700.00', locationInYard: 'Rack B', materialCategory: 'steel' as const },
+    { materialName: 'Galvanized Steel Coil', materialCode: 'GSC-01', quantity: '900.0000', pricePerUnit: '850.00', locationInYard: 'Rack C', materialCategory: 'steel' as const },
+    { materialName: 'Aluminum Billet', materialCode: 'AL-BIL', quantity: '600.0000', pricePerUnit: '2600.00', locationInYard: 'Bay 1', materialCategory: 'aluminum' as const },
+    { materialName: 'Stainless Steel 304', materialCode: 'SS-304', quantity: '450.0000', pricePerUnit: '3200.00', locationInYard: 'Rack D', materialCategory: 'steel' as const },
+  ];
+
+  const items6 = await db
+    .insert(inventoryItems)
+    .values(inv6Data.map((item) => ({ ...item, warehouseId: wh6.id, unit: 'ton' as const, status: 'available' as const, lastCountedAt: new Date() })))
+    .returning();
+
+  console.log(`Created inventory: WH1=${items1.length}, WH2=${items2.length}, WH3=${items3.length}, WH4=${items4.length}, WH5=${items5.length}, WH6=${items6.length}`);
 
   // ─── Trades ───
   const allTrades = await db
@@ -335,7 +443,53 @@ async function seed() {
     ])
     .returning();
 
-  console.log(`Created ${allTrades.length} trades`);
+  // Metal trades
+  const metalTrades = await db
+    .insert(trades)
+    .values([
+      {
+        inventoryItemId: items5[0].id, // Gulf Coast — HRC
+        counterpartyId: metalBuyer1.id,
+        quantity: '500.0000',
+        unit: 'ton',
+        pricePerUnit: '680.00',
+        totalPrice: '340000.00',
+        status: 'confirmed',
+        tradedAt: new Date(),
+      },
+      {
+        inventoryItemId: items5[4].id, // Gulf Coast — Copper Cathode
+        counterpartyId: metalBuyer1.id,
+        quantity: '50.0000',
+        unit: 'ton',
+        pricePerUnit: '8500.00',
+        totalPrice: '425000.00',
+        status: 'pending',
+      },
+      {
+        inventoryItemId: items6[0].id, // Pittsburgh — I-Beam
+        counterpartyId: metalBuyer2.id,
+        quantity: '300.0000',
+        unit: 'ton',
+        pricePerUnit: '750.00',
+        totalPrice: '225000.00',
+        status: 'confirmed',
+        tradedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+      },
+      {
+        inventoryItemId: items6[1].id, // Pittsburgh — Steel Plate
+        counterpartyId: metalBuyer2.id,
+        quantity: '400.0000',
+        unit: 'ton',
+        pricePerUnit: '700.00',
+        totalPrice: '280000.00',
+        status: 'fulfilled',
+        tradedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000),
+      },
+    ])
+    .returning();
+
+  console.log(`Created ${allTrades.length + metalTrades.length} trades`);
 
   // ─── Shipments ───
   const allShipments = await db
@@ -391,7 +545,86 @@ async function seed() {
     ])
     .returning();
 
-  console.log(`Created ${allShipments.length} shipments`);
+  // Metal shipments
+  const metalShipments = await db
+    .insert(shipments)
+    .values([
+      {
+        tradeId: metalTrades[0].id,
+        warehouseId: wh5.id,
+        counterpartyId: metalBuyer1.id,
+        materialName: 'Hot-Rolled Steel Coil',
+        quantity: '500.0000',
+        unit: 'ton',
+        status: 'pending',
+        carrierName: 'Gulf Coast Flatbed Express',
+        scheduledAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000),
+      },
+      {
+        tradeId: metalTrades[2].id,
+        warehouseId: wh6.id,
+        counterpartyId: metalBuyer2.id,
+        materialName: 'Structural Steel I-Beam',
+        quantity: '300.0000',
+        unit: 'ton',
+        status: 'in_transit',
+        carrierName: 'Steel Belt Haulers',
+        scheduledAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000),
+        loadedAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000),
+      },
+      {
+        tradeId: metalTrades[3].id,
+        warehouseId: wh6.id,
+        counterpartyId: metalBuyer2.id,
+        materialName: 'Steel Plate',
+        quantity: '400.0000',
+        unit: 'ton',
+        status: 'delivered',
+        carrierName: 'Steel Belt Haulers',
+        scheduledAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000),
+        loadedAt: new Date(Date.now() - 9 * 24 * 60 * 60 * 1000),
+        deliveredAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000),
+      },
+    ])
+    .returning();
+
+  console.log(`Created ${allShipments.length + metalShipments.length} shipments`);
+  // ─── Counterparty Reviews ───
+  await db.insert(counterpartyReviews).values([
+    { counterpartyId: buyer1.id, tradeId: allTrades[0].id, reviewerUserId: user1.id, rating: 5, onTimeDelivery: true, qualityAccurate: true, communicationRating: 5, notes: 'Excellent partner, always reliable' },
+    { counterpartyId: buyer1.id, tradeId: allTrades[1].id, reviewerUserId: user1.id, rating: 4, onTimeDelivery: true, qualityAccurate: true, communicationRating: 4, notes: 'Good communication on orders' },
+    { counterpartyId: buyer2.id, tradeId: allTrades[2].id, reviewerUserId: user3.id, rating: 4, onTimeDelivery: true, qualityAccurate: true, communicationRating: 3, notes: 'Reliable but slow to respond' },
+    { counterpartyId: buyer3.id, tradeId: allTrades[4].id, reviewerUserId: user2.id, rating: 5, onTimeDelivery: true, qualityAccurate: true, communicationRating: 5, notes: 'Top-tier buyer, fast payment' },
+    { counterpartyId: buyer3.id, tradeId: allTrades[6].id, reviewerUserId: user4.id, rating: 4, onTimeDelivery: false, qualityAccurate: true, communicationRating: 4, notes: 'Good but delivery was delayed' },
+    { counterpartyId: bothParty.id, tradeId: allTrades[5].id, reviewerUserId: user2.id, rating: 3, onTimeDelivery: true, qualityAccurate: false, communicationRating: 3, notes: 'Quality slightly below expectations' },
+    { counterpartyId: seller1.id, reviewerUserId: user1.id, rating: 4, onTimeDelivery: true, qualityAccurate: true, communicationRating: 4, notes: 'Good supplier for river materials' },
+    { counterpartyId: metalBuyer1.id, tradeId: metalTrades[0].id, reviewerUserId: user5.id, rating: 5, onTimeDelivery: true, qualityAccurate: true, communicationRating: 5, notes: 'Excellent steel buyer, prompt payment' },
+    { counterpartyId: metalBuyer2.id, tradeId: metalTrades[2].id, reviewerUserId: user6.id, rating: 4, onTimeDelivery: true, qualityAccurate: true, communicationRating: 4, notes: 'Reliable Midwest manufacturer' },
+    { counterpartyId: metalBuyer2.id, tradeId: metalTrades[3].id, reviewerUserId: user6.id, rating: 5, onTimeDelivery: true, qualityAccurate: true, communicationRating: 5, notes: 'Great repeat customer' },
+  ]);
+
+  // Update trust scores for all counterparties
+  for (const cp of [buyer1, buyer2, buyer3, bothParty, seller1, metalBuyer1, metalBuyer2]) {
+    const [stats] = await db
+      .select({
+        avgRating: sql<string>`AVG(${counterpartyReviews.rating})`,
+        reviewCount: sql<number>`COUNT(*)::int`,
+      })
+      .from(counterpartyReviews)
+      .where(eq(counterpartyReviews.counterpartyId, cp.id));
+
+    if (stats.reviewCount > 0) {
+      await db
+        .update(counterparties)
+        .set({
+          trustScore: Number(stats.avgRating).toFixed(2),
+          totalReviews: stats.reviewCount,
+        })
+        .where(eq(counterparties.id, cp.id));
+    }
+  }
+
+  console.log('Created 10 counterparty reviews with trust scores');
   console.log('Seed complete!');
   await client.end();
 }

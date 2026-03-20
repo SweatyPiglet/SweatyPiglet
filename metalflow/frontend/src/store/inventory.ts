@@ -11,6 +11,7 @@ export interface InventoryItem {
   unit: string;
   pricePerUnit: string | null;
   status: string;
+  materialCategory: string;
   locationInYard: string | null;
   lastCountedAt: string | null;
   createdAt: string;

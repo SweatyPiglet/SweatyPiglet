@@ -1,6 +1,6 @@
 import type { AgentName } from './types.js';
 import { BaseAgent } from './base-agent.js';
-import { OrchestratorAgent } from './orchestrator.js';
+import { OrchestratorAgent, setOrchestratorRegistry } from './orchestrator.js';
 import { IngestAgent } from './ingest.js';
 import { ReconAgent } from './recon.js';
 import { MatchAgent } from './match.js';
@@ -19,6 +19,9 @@ export const agentRegistry: Record<AgentName, BaseAgent> = {
   comply: new ComplyAgent(),
   success: new SuccessAgent(),
 };
+
+// Wire up the orchestrator's reference to the full registry (avoids circular import)
+setOrchestratorRegistry(agentRegistry);
 
 export { BaseAgent } from './base-agent.js';
 export type { AgentName, AgentTask, AgentResult, AgentConfig } from './types.js';

@@ -1,8 +1,8 @@
-import { eq, sql, count } from 'drizzle-orm';
+import { eq, sql, count, avg } from 'drizzle-orm';
 import { BaseAgent } from './base-agent.js';
 import type { AgentTask, AgentResult } from './types.js';
 import { db } from '../db/index.js';
-import { users, warehouses, inventoryItems, trades, uploads, discrepancies } from '../db/schema/index.js';
+import { users, warehouses, inventoryItems, trades, uploads, discrepancies, counterparties, counterpartyReviews } from '../db/schema/index.js';
 
 export class SuccessAgent extends BaseAgent {
   name = 'success' as const;
@@ -16,6 +16,8 @@ export class SuccessAgent extends BaseAgent {
         return this.healthScore(task);
       case 'usage-summary':
         return this.usageSummary(task);
+      case 'calculate-trust-score':
+        return this.calculateTrustScore(task);
       default:
         return { success: false, error: `Unknown task type: ${task.taskType}` };
     }
@@ -153,6 +155,69 @@ export class SuccessAgent extends BaseAgent {
         score: Math.min(score, 100),
         level,
         factors,
+      },
+    };
+  }
+
+  /**
+   * Calculate and update trust score for a counterparty.
+   */
+  private async calculateTrustScore(task: AgentTask): Promise<AgentResult> {
+    const { counterpartyId } = task.payload as { counterpartyId: string };
+
+    const [cp] = await db.select().from(counterparties).where(eq(counterparties.id, counterpartyId));
+    if (!cp) return { success: false, error: 'Counterparty not found' };
+
+    const [stats] = await db
+      .select({
+        avgRating: avg(counterpartyReviews.rating),
+        avgComm: avg(counterpartyReviews.communicationRating),
+        reviewCount: count(),
+      })
+      .from(counterpartyReviews)
+      .where(eq(counterpartyReviews.counterpartyId, counterpartyId));
+
+    // Count on-time deliveries
+    const [onTimeStats] = await db
+      .select({
+        onTimeCount: count(),
+      })
+      .from(counterpartyReviews)
+      .where(sql`${counterpartyReviews.counterpartyId} = ${counterpartyId} AND ${counterpartyReviews.onTimeDelivery} = true`);
+
+    const totalReviews = stats.reviewCount;
+    if (totalReviews === 0) {
+      await db
+        .update(counterparties)
+        .set({ trustScore: null, totalReviews: 0, updatedAt: new Date() })
+        .where(eq(counterparties.id, counterpartyId));
+      return { success: true, data: { trustScore: null, totalReviews: 0, message: 'No reviews yet' } };
+    }
+
+    const avgRating = Number(stats.avgRating ?? 0);
+    const avgComm = Number(stats.avgComm ?? avgRating);
+    const onTimeRate = totalReviews > 0 ? onTimeStats.onTimeCount / totalReviews : 0;
+
+    // Weighted score: rating (50%) + on-time (25%) + communication (25%)
+    const trustScore = (avgRating * 0.5) + (onTimeRate * 5 * 0.25) + (avgComm * 0.25);
+    const clampedScore = Math.min(5, Math.max(0, trustScore));
+
+    await db
+      .update(counterparties)
+      .set({
+        trustScore: clampedScore.toFixed(2),
+        totalReviews: totalReviews,
+        updatedAt: new Date(),
+      })
+      .where(eq(counterparties.id, counterpartyId));
+
+    return {
+      success: true,
+      data: {
+        counterpartyId,
+        trustScore: clampedScore.toFixed(2),
+        totalReviews,
+        breakdown: { avgRating, onTimeRate, avgComm },
       },
     };
   }

@@ -15,11 +15,26 @@ import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Upload, CheckCircle, AlertCircle, FileUp } from 'lucide-react';
 
+const CATEGORY_LABELS: Record<string, string> = {
+  all: 'All Categories',
+  sand_gravel: 'Sand & Gravel',
+  limestone: 'Limestone',
+  steel: 'Steel',
+  aluminum: 'Aluminum',
+  copper: 'Copper',
+  other: 'Other',
+};
+
 export default function InventoryPage() {
   const { items, loading, error, fetchItems } = useInventoryStore();
   const { uploading, lastResult, error: uploadError, uploadCsv } = useUploadStore();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState('all');
+
+  const filteredItems = categoryFilter === 'all'
+    ? items
+    : items.filter((item) => item.materialCategory === categoryFilter);
 
   useEffect(() => {
     fetchItems();
@@ -94,8 +109,17 @@ export default function InventoryPage() {
       <div className="flex items-center justify-between">
         <h2 className="text-2xl font-bold">Inventory</h2>
         <div className="flex items-center gap-3">
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"
+          >
+            {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
           <span className="text-sm text-muted-foreground">
-            {items.length} items
+            {filteredItems.length} items
           </span>
           <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>
             <Upload className="mr-2 h-4 w-4" />
@@ -195,6 +219,7 @@ export default function InventoryPage() {
           <TableRow>
             <TableHead>Material</TableHead>
             <TableHead>Code</TableHead>
+            <TableHead>Category</TableHead>
             <TableHead className="text-right">Quantity</TableHead>
             <TableHead>Unit</TableHead>
             <TableHead className="text-right">Price/Unit</TableHead>
@@ -203,11 +228,14 @@ export default function InventoryPage() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {items.map((item) => (
+          {filteredItems.map((item) => (
             <TableRow key={item.id}>
               <TableCell className="font-medium">{item.materialName}</TableCell>
               <TableCell className="text-muted-foreground">
                 {item.materialCode ?? '\u2014'}
+              </TableCell>
+              <TableCell className="text-xs text-muted-foreground">
+                {CATEGORY_LABELS[item.materialCategory] ?? item.materialCategory}
               </TableCell>
               <TableCell className="text-right">
                 {Number(item.quantity).toLocaleString()}
