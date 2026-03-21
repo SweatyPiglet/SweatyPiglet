@@ -49,9 +49,10 @@ def fetch_github_trending(language: str = "", since: str = "daily") -> list[dict
 
             results.append({
                 "source": "GitHub Trending",
-                "name": name,
+                "title": name,          # unified "title" key used by summarizer
+                "name": name,           # kept for backward compat / raw display
                 "url": repo_url,
-                "description": description,
+                "description": f"{description} | Language: {language_str} | ★ {stars} ({stars_today})",
                 "language": language_str,
                 "stars": stars,
                 "stars_today": stars_today,

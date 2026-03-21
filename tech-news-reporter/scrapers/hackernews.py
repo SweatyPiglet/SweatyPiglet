@@ -1,20 +1,24 @@
 """Fetch top stories from the official Hacker News Firebase API."""
 import requests
+import time
+from datetime import datetime, timezone, timedelta
 from config import MAX_ITEMS_PER_SOURCE
 
 HN_BASE = "https://hacker-news.firebaseio.com/v0"
+_24H_AGO = lambda: (datetime.now(timezone.utc) - timedelta(hours=24)).timestamp()
 
 
 def fetch_hackernews() -> list[dict]:
-    """Return top HN stories (tech/AI focused via score filter)."""
+    """Return today's top HN stories filtered by score and recency."""
     try:
         top_ids = requests.get(f"{HN_BASE}/topstories.json", timeout=10).json()
     except Exception as exc:
         print(f"[hackernews] failed to fetch story IDs: {exc}")
         return []
 
+    cutoff = _24H_AGO()
     results: list[dict] = []
-    for story_id in top_ids[:40]:           # scan top-40, keep best ones
+    for story_id in top_ids[:60]:           # scan top-60 to find fresh ones
         if len(results) >= MAX_ITEMS_PER_SOURCE:
             break
         try:
@@ -23,6 +27,10 @@ def fetch_hackernews() -> list[dict]:
                 continue
             score = item.get("score", 0)
             if score < 50:                  # skip low-signal stories
+                continue
+            # Freshness filter: only stories from the last 24 hours
+            story_time = item.get("time", 0)
+            if story_time and story_time < cutoff:
                 continue
             url = item.get("url", f"https://news.ycombinator.com/item?id={story_id}")
             results.append({

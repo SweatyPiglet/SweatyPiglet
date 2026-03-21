@@ -6,14 +6,26 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from pathlib import Path
 
-from jinja2 import Environment, FileSystemLoader
+from jinja2 import Environment, FileSystemLoader, select_autoescape
 from config import (
     SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD,
     EMAIL_FROM, EMAIL_RECIPIENTS, REPORT_TITLE,
 )
 
 _TEMPLATE_DIR = Path(__file__).parent / "templates"
-_JINJA = Environment(loader=FileSystemLoader(str(_TEMPLATE_DIR)), autoescape=False)
+
+# HTML rendering: autoescape enabled so scraped titles/descriptions with
+# special chars (&, <, >, ") are rendered safely in email clients.
+_JINJA_HTML = Environment(
+    loader=FileSystemLoader(str(_TEMPLATE_DIR)),
+    autoescape=select_autoescape(["html"]),
+)
+
+# Plain-text rendering: no escaping needed.
+_JINJA_TXT = Environment(
+    loader=FileSystemLoader(str(_TEMPLATE_DIR)),
+    autoescape=False,
+)
 
 
 def _render_context(digest: dict) -> dict:
@@ -27,11 +39,11 @@ def _render_context(digest: dict) -> dict:
 
 
 def render_html(digest: dict) -> str:
-    return _JINJA.get_template("report.html").render(**_render_context(digest))
+    return _JINJA_HTML.get_template("report.html").render(**_render_context(digest))
 
 
 def render_text(digest: dict) -> str:
-    return _JINJA.get_template("report.txt").render(**_render_context(digest))
+    return _JINJA_TXT.get_template("report.txt").render(**_render_context(digest))
 
 
 def send_report(digest: dict, recipients: list[str] | None = None) -> bool:

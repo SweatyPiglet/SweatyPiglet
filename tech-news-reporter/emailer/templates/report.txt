@@ -4,18 +4,19 @@
 
 {{ digest.headline }}
 
---------------------------------------------------------------
+{% if digest.editors_pick %}--------------------------------------------------------------
 ⭐ EDITOR'S PICK
 --------------------------------------------------------------
 {{ digest.editors_pick.title }}
 {{ digest.editors_pick.reason }}
 → {{ digest.editors_pick.url }}
+{% endif %}
 
 {% for section in digest.sections %}
 --------------------------------------------------------------
 {{ section.title | upper }}
 --------------------------------------------------------------
-{% for item in section.items %}
+{% for item in section['items'] %}
 ▸ {{ item.title }}
   [{{ item.source }}]
   {{ item.summary }}

@@ -78,11 +78,16 @@ def summarize_report(raw_items: list[dict]) -> dict:
             messages=[{"role": "user", "content": _USER_TEMPLATE.format(raw_json=raw_json)}],
         )
         content = message.content[0].text.strip()
-        # Strip markdown fences if the model adds them anyway
+        # Strip markdown fences if the model wraps output in ```json ... ```
         if content.startswith("```"):
-            content = content.split("```")[1]
+            # Remove opening fence (```json or ```)
+            content = content.lstrip("`")
             if content.startswith("json"):
                 content = content[4:]
+            # Remove closing fence
+            if content.rstrip().endswith("```"):
+                content = content.rstrip()[:-3]
+            content = content.strip()
         return json.loads(content)
     except Exception as exc:
         print(f"[summarizer] Claude API error: {exc}")

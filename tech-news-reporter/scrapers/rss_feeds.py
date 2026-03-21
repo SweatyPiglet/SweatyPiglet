@@ -1,5 +1,6 @@
 """Parse RSS/Atom feeds from major tech publications."""
 import feedparser
+from bs4 import BeautifulSoup
 from datetime import datetime, timezone, timedelta
 from config import MAX_ITEMS_PER_SOURCE, RSS_FEEDS
 
@@ -32,7 +33,6 @@ def fetch_rss_feeds() -> list[dict]:
                 summary = getattr(entry, "summary", "").strip()
                 # Strip HTML tags from summary
                 if summary:
-                    from bs4 import BeautifulSoup
                     summary = BeautifulSoup(summary, "lxml").get_text()[:300]
 
                 results.append({
