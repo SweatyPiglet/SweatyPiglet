@@ -1,0 +1,126 @@
+{
+  "name": "TechDaily – Automated Tech Digest",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 24,
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Daily at 07:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://techdaily:8080/trigger",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "trigger-report",
+      "name": "Trigger Report Generation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "http://techdaily:8080/health",
+        "options": {}
+      },
+      "id": "health-check",
+      "name": "Health Check",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [460, 460]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.status }}",
+              "value2": "ok"
+            }
+          ]
+        }
+      },
+      "id": "check-health",
+      "name": "Is Service Healthy?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [680, 460]
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $env.EMAIL_FROM }}",
+        "toEmail": "admin@example.com",
+        "subject": "TechDaily Service Down",
+        "text": "The TechDaily report service is not responding. Please check the container."
+      },
+      "id": "alert-email",
+      "name": "Send Alert Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [900, 540]
+    },
+    {
+      "parameters": {
+        "channel": "#tech-alerts",
+        "text": "✅ TechDaily report triggered successfully at {{ $now }}",
+        "otherOptions": {}
+      },
+      "id": "slack-notify",
+      "name": "Slack Notification (optional)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [680, 300],
+      "disabled": true,
+      "notes": "Enable and configure Slack credentials to receive trigger notifications"
+    }
+  ],
+  "connections": {
+    "Daily at 07:00 UTC": {
+      "main": [
+        [
+          {"node": "Trigger Report Generation", "type": "main", "index": 0},
+          {"node": "Health Check", "type": "main", "index": 0}
+        ]
+      ]
+    },
+    "Trigger Report Generation": {
+      "main": [
+        [{"node": "Slack Notification (optional)", "type": "main", "index": 0}]
+      ]
+    },
+    "Health Check": {
+      "main": [
+        [{"node": "Is Service Healthy?", "type": "main", "index": 0}]
+      ]
+    },
+    "Is Service Healthy?": {
+      "main": [
+        [],
+        [{"node": "Send Alert Email", "type": "main", "index": 0}]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}

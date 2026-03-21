@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ report_title }} – {{ date }}</title>
+  <style>
+    /* ── Reset & Base ── */
+    body { margin: 0; padding: 0; background: #0d1117; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #c9d1d9; }
+    * { box-sizing: border-box; }
+    a { color: #58a6ff; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* ── Wrapper ── */
+    .wrapper { max-width: 680px; margin: 0 auto; padding: 24px 16px; }
+
+    /* ── Header ── */
+    .header { background: linear-gradient(135deg, #161b22 0%, #0d1117 100%); border: 1px solid #30363d; border-radius: 12px; padding: 32px; text-align: center; margin-bottom: 24px; }
+    .header .logo { font-size: 28px; font-weight: 800; letter-spacing: -0.5px; color: #f0f6fc; }
+    .header .logo span { color: #58a6ff; }
+    .header .date { font-size: 13px; color: #8b949e; margin-top: 6px; letter-spacing: 0.5px; text-transform: uppercase; }
+    .header .headline { font-size: 17px; color: #e6edf3; margin-top: 16px; line-height: 1.5; font-weight: 400; border-top: 1px solid #21262d; padding-top: 16px; }
+
+    /* ── Editor's Pick ── */
+    .editors-pick { background: linear-gradient(135deg, #1c2b3a 0%, #0d1117 100%); border: 1px solid #388bfd66; border-left: 4px solid #58a6ff; border-radius: 10px; padding: 20px 24px; margin-bottom: 24px; }
+    .editors-pick .badge { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; color: #58a6ff; text-transform: uppercase; margin-bottom: 8px; }
+    .editors-pick .ep-title { font-size: 18px; font-weight: 700; color: #f0f6fc; margin-bottom: 8px; }
+    .editors-pick .ep-reason { font-size: 14px; color: #8b949e; line-height: 1.6; margin-bottom: 12px; }
+    .btn { display: inline-block; padding: 9px 18px; border-radius: 6px; font-size: 13px; font-weight: 600; }
+    .btn-primary { background: #238636; color: #fff; }
+    .btn-primary:hover { background: #2ea043; text-decoration: none; }
+    .btn-outline { background: transparent; border: 1px solid #30363d; color: #c9d1d9; margin-left: 8px; }
+
+    /* ── Sections ── */
+    .section { margin-bottom: 28px; }
+    .section-header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .section-header h2 { font-size: 15px; font-weight: 700; color: #f0f6fc; margin: 0; text-transform: uppercase; letter-spacing: 0.8px; }
+    .section-line { flex: 1; height: 1px; background: #21262d; }
+
+    /* ── Story Cards ── */
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 18px 20px; margin-bottom: 12px; transition: border-color 0.2s; }
+    .card:hover { border-color: #58a6ff44; }
+    .card-source { font-size: 10px; font-weight: 700; letter-spacing: 1px; color: #8b949e; text-transform: uppercase; margin-bottom: 6px; }
+    .card-title { font-size: 15px; font-weight: 700; color: #e6edf3; margin-bottom: 8px; line-height: 1.4; }
+    .card-title a { color: #e6edf3; }
+    .card-title a:hover { color: #58a6ff; text-decoration: none; }
+    .card-summary { font-size: 13px; color: #8b949e; line-height: 1.65; margin-bottom: 12px; }
+    .card-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .card-link { font-size: 12px; color: #58a6ff; border: 1px solid #30363d; border-radius: 5px; padding: 4px 10px; }
+    .card-link:hover { background: #161b22; text-decoration: none; border-color: #58a6ff66; }
+
+    /* ── Quick Links ── */
+    .quick-links { background: #161b22; border: 1px solid #30363d; border-radius: 10px; padding: 20px 24px; margin-bottom: 24px; }
+    .quick-links h3 { font-size: 13px; font-weight: 700; color: #8b949e; text-transform: uppercase; letter-spacing: 0.8px; margin: 0 0 14px 0; }
+    .ql-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .ql-item { font-size: 13px; color: #58a6ff; display: flex; align-items: flex-start; gap: 6px; }
+    .ql-item::before { content: "→"; color: #238636; flex-shrink: 0; }
+
+    /* ── Footer ── */
+    .footer { text-align: center; font-size: 11px; color: #484f58; padding: 16px; line-height: 1.8; }
+    .footer a { color: #484f58; }
+
+    /* ── Dark-mode tag pill ── */
+    .tag { display: inline-block; background: #21262d; border-radius: 20px; padding: 2px 8px; font-size: 11px; color: #8b949e; margin-left: 6px; }
+  </style>
+</head>
+<body>
+<div class="wrapper">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="logo">⚡ Tech<span>Daily</span></div>
+    <div class="date">{{ day_of_week }}, {{ date }} &nbsp;·&nbsp; AI-curated digest</div>
+    <div class="headline">{{ digest.headline }}</div>
+  </div>
+
+  <!-- EDITOR'S PICK -->
+  {% if digest.editors_pick %}
+  <div class="editors-pick">
+    <div class="badge">⭐ Editor's Pick</div>
+    <div class="ep-title">{{ digest.editors_pick.title }}</div>
+    <div class="ep-reason">{{ digest.editors_pick.reason }}</div>
+    <a href="{{ digest.editors_pick.url }}" class="btn btn-primary">Read Now</a>
+  </div>
+  {% endif %}
+
+  <!-- SECTIONS -->
+  {% for section in digest.sections %}
+  <div class="section">
+    <div class="section-header">
+      <h2>{{ section.title }}</h2>
+      <div class="section-line"></div>
+    </div>
+
+    {% for item in section.items %}
+    <div class="card">
+      <div class="card-source">{{ item.source }}</div>
+      <div class="card-title">
+        <a href="{{ item.url }}">{{ item.title }}</a>
+      </div>
+      <div class="card-summary">{{ item.summary }}</div>
+      {% if item.how_to_links %}
+      <div class="card-links">
+        {% for link in item.how_to_links %}
+        <a href="{{ link.url }}" class="card-link">{{ link.label }}</a>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+
+  <!-- QUICK LINKS -->
+  {% if digest.quick_links %}
+  <div class="quick-links">
+    <h3>🔗 Quick How-To Links</h3>
+    <div class="ql-grid">
+      {% for link in digest.quick_links %}
+      <div class="ql-item">
+        <a href="{{ link.url }}">{{ link.label }}</a>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- FOOTER -->
+  <div class="footer">
+    You're receiving this because you subscribed to <strong>TechDaily</strong>.<br />
+    Sources: GitHub Trending · Hacker News · Dev.to · Reddit · Major RSS Feeds · X<br />
+    AI summarisation powered by <strong>Claude (Anthropic)</strong><br />
+    <br />
+    <a href="#">Unsubscribe</a> &nbsp;·&nbsp; <a href="#">View in browser</a> &nbsp;·&nbsp; Generated {{ date }}
+  </div>
+
+</div>
+</body>
+</html>

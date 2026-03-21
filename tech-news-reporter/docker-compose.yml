@@ -1,0 +1,41 @@
+version: "3.9"
+
+services:
+
+  # ── TechDaily Report Service ─────────────────────────────────────────────────
+  techdaily:
+    build: .
+    container_name: techdaily
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./output:/app/output          # persist HTML/text report archives
+    ports:
+      - "8080:8080"                   # expose webhook endpoint
+    command: python main.py --webhook  # HTTP mode so n8n can trigger it
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+  # ── n8n Workflow Automation ──────────────────────────────────────────────────
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: techdaily-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=0.0.0.0
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://localhost:5678/
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/home/node/.n8n/workflows   # auto-import the workflow JSON
+    depends_on:
+      - techdaily
+
+volumes:
+  n8n_data:

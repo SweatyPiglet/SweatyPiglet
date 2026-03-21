@@ -1,0 +1,37 @@
+==============================================================
+⚡ {{ report_title }}  |  {{ day_of_week }}, {{ date }}
+==============================================================
+
+{{ digest.headline }}
+
+--------------------------------------------------------------
+⭐ EDITOR'S PICK
+--------------------------------------------------------------
+{{ digest.editors_pick.title }}
+{{ digest.editors_pick.reason }}
+→ {{ digest.editors_pick.url }}
+
+{% for section in digest.sections %}
+--------------------------------------------------------------
+{{ section.title | upper }}
+--------------------------------------------------------------
+{% for item in section.items %}
+▸ {{ item.title }}
+  [{{ item.source }}]
+  {{ item.summary }}
+{% for link in item.how_to_links %}  → {{ link.label }}: {{ link.url }}
+{% endfor %}
+{% endfor %}
+{% endfor %}
+
+--------------------------------------------------------------
+🔗 QUICK HOW-TO LINKS
+--------------------------------------------------------------
+{% for link in digest.quick_links %}→ {{ link.label }}
+  {{ link.url }}
+{% endfor %}
+
+==============================================================
+Sources: GitHub Trending · Hacker News · Dev.to · Reddit · RSS · X
+Summarised by Claude AI (Anthropic) | {{ date }}
+==============================================================
