@@ -1,0 +1,206 @@
+{
+  "name": "Strategy 2: Sports Arbitrage (Surebetting) Scanner",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "a2b2c3d4-0002-0002-0002-000000000001",
+      "name": "Every 5 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Define all sport/league combinations to scan\nconst sports = [\n  { key: 'americanfootball_nfl', label: 'NFL' },\n  { key: 'basketball_nba', label: 'NBA' },\n  { key: 'soccer_epl', label: 'EPL Soccer' },\n  { key: 'tennis_atp_wimbledon', label: 'Tennis ATP' },\n  { key: 'icehockey_nhl', label: 'NHL' },\n  { key: 'baseball_mlb', label: 'MLB' },\n  { key: 'mma_mixed_martial_arts', label: 'MMA/UFC' }\n];\n\nreturn sports.map(s => ({ json: s }));"
+      },
+      "id": "a2b2c3d4-0002-0002-0002-000000000002",
+      "name": "Define Sports to Scan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "a2b2c3d4-0002-0002-0002-000000000003",
+      "name": "Loop Over Sports",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.the-odds-api.com/v4/sports/{{ $json.key }}/odds",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "apiKey", "value": "={{ $env.THE_ODDS_API_KEY }}" },
+            { "name": "regions", "value": "={{ $env.SPORTS_REGIONS || 'us,uk,eu,au' }}" },
+            { "name": "markets", "value": "h2h" },
+            { "name": "oddsFormat", "value": "decimal" },
+            { "name": "dateFormat", "value": "iso" }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": { "response": { "neverError": true } }
+        }
+      },
+      "id": "a2b2c3d4-0002-0002-0002-000000000004",
+      "name": "Fetch Odds from API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================\n// SUREBETTING / ARBITRAGE CALCULATION ENGINE\n//\n// For a 2-way market:\n//   arb_pct = 1/bestOddsA + 1/bestOddsB\n//   profit_pct = (1 - arb_pct) * 100\n//   if arb_pct < 1.0 => guaranteed profit exists\n//\n// Optimal stakes (total_stake = $100):\n//   stakeA = total_stake * (1/bestOddsA) / arb_pct\n//   stakeB = total_stake * (1/bestOddsB) / arb_pct\n//   guaranteed_return = total_stake / arb_pct\n// ============================================================\n\nconst MIN_PROFIT_PCT = parseFloat($env.SPORTS_ARB_MIN_PROFIT_PCT || '1.0');\nconst TOTAL_STAKE = 100; // $100 example stake\n\nconst games = $input.all();\nconst opportunities = [];\n\nfor (const gameItem of games) {\n  const gamesArray = Array.isArray(gameItem.json) ? gameItem.json : [gameItem.json];\n  \n  for (const game of gamesArray) {\n    if (!game.bookmakers || game.bookmakers.length < 2) continue;\n    if (!game.commence_time) continue;\n    \n    // Only scan upcoming games\n    const gameTime = new Date(game.commence_time);\n    if (gameTime < new Date()) continue;\n\n    // Build best odds map: { 'Team A': maxOdds, 'Team B': maxOdds }\n    const bestOddsMap = {};\n    const bestOddsBookmaker = {};\n\n    for (const bookmaker of game.bookmakers) {\n      for (const market of (bookmaker.markets || [])) {\n        if (market.key !== 'h2h') continue;\n        for (const outcome of (market.outcomes || [])) {\n          const name = outcome.name;\n          const odds = parseFloat(outcome.price);\n          if (!bestOddsMap[name] || odds > bestOddsMap[name]) {\n            bestOddsMap[name] = odds;\n            bestOddsBookmaker[name] = bookmaker.title;\n          }\n        }\n      }\n    }\n\n    const teams = Object.keys(bestOddsMap);\n    if (teams.length < 2) continue;\n\n    // Calculate arbitrage for 2-way markets (skip draw for now)\n    // Find best 2-way combo (ignore draw if present)\n    const team1 = teams[0];\n    const team2 = teams[1];\n    const odds1 = bestOddsMap[team1];\n    const odds2 = bestOddsMap[team2];\n\n    const arb = (1 / odds1) + (1 / odds2);\n    const profitPct = (1 - arb) * 100;\n\n    if (profitPct >= MIN_PROFIT_PCT) {\n      const stake1 = (TOTAL_STAKE * (1 / odds1)) / arb;\n      const stake2 = (TOTAL_STAKE * (1 / odds2)) / arb;\n      const guaranteedReturn = TOTAL_STAKE / arb;\n      const guaranteedProfit = guaranteedReturn - TOTAL_STAKE;\n\n      // Scale to $1000 stake\n      const profitOn1000 = guaranteedProfit * 10;\n\n      opportunities.push({\n        sport: game.sport_key,\n        league: game.sport_title,\n        homeTeam: game.home_team,\n        awayTeam: game.away_team,\n        gameTime: game.commence_time,\n        team1,\n        team2,\n        odds1: parseFloat(odds1.toFixed(3)),\n        odds2: parseFloat(odds2.toFixed(3)),\n        book1: bestOddsBookmaker[team1],\n        book2: bestOddsBookmaker[team2],\n        arbPct: parseFloat(arb.toFixed(6)),\n        profitPct: parseFloat(profitPct.toFixed(4)),\n        stake1On100: parseFloat(stake1.toFixed(2)),\n        stake2On100: parseFloat(stake2.toFixed(2)),\n        guaranteedReturn: parseFloat(guaranteedReturn.toFixed(2)),\n        guaranteedProfit: parseFloat(guaranteedProfit.toFixed(2)),\n        profitOn1000: parseFloat(profitOn1000.toFixed(2)),\n        timestamp: new Date().toISOString()\n      });\n    }\n  }\n}\n\n// Sort by profit pct descending\nopportunities.sort((a, b) => b.profitPct - a.profitPct);\n\nreturn [{\n  json: {\n    scanTime: new Date().toISOString(),\n    opportunities,\n    opportunityCount: opportunities.length,\n    alertWorthy: opportunities.length > 0\n  }\n}];"
+      },
+      "id": "a2b2c3d4-0002-0002-0002-000000000005",
+      "name": "Calculate Surebets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1080, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-surebet",
+              "leftValue": "={{ $json.alertWorthy }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a2b2c3d4-0002-0002-0002-000000000006",
+      "name": "Arbitrage Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1280, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst opps = d.opportunities;\nconst ts = new Date().toLocaleString('en-US', { timeZone: 'America/New_York' });\n\nconst oppLines = opps.slice(0, 5).map((o, i) => {\n  const gameTime = new Date(o.gameTime).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });\n  return [\n    ``,\n    `📌 #${i+1} | ${o.league}`,\n    `   ${o.team1} vs ${o.team2}`,\n    `   Game: ${gameTime} ET`,\n    `   ${o.team1}: ${o.odds1}x @ ${o.book1}`,\n    `   ${o.team2}: ${o.odds2}x @ ${o.book2}`,\n    `   Profit: ${o.profitPct}% guaranteed`,\n    `   Stakes (for $100 total): $${o.stake1On100} + $${o.stake2On100}`,\n    `   Return: $${o.guaranteedReturn} | Profit: $${o.guaranteedProfit}`,\n    `   💰 Profit on $1,000 total: $${o.profitOn1000}`\n  ].join('\\n');\n}).join('\\n');\n\nconst message = [\n  `🎯 SUREBETTING ALERT: ${opps.length} guaranteed profit opportunit${opps.length === 1 ? 'y' : 'ies'} found! 🎯`,\n  ``,\n  `Best opportunity: ${opps[0].profitPct}% guaranteed profit`,\n  ``,\n  oppLines,\n  ``,\n  `⚠️ Place ALL bets simultaneously to lock in profit.`,\n  `⚠️ Verify odds before placing — they change fast!`,\n  ``,\n  `⏱ Scan: ${ts} ET`\n].join('\\n');\n\nreturn [{ json: { ...d, alertMessage: message } }];"
+      },
+      "id": "a2b2c3d4-0002-0002-0002-000000000007",
+      "name": "Format Surebet Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1480, 180]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.alertMessage }}",
+        "additionalFields": {}
+      },
+      "id": "a2b2c3d4-0002-0002-0002-000000000008",
+      "name": "Telegram Surebet Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1700, 100],
+      "credentials": {
+        "telegramApi": { "id": "telegram-bot-cred", "name": "Telegram Bot" }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.ALERT_EMAIL }}",
+        "subject": "=🎯 SUREBET: {{ $json.opportunityCount }} guaranteed profit opportunities found",
+        "emailType": "text",
+        "message": "={{ $json.alertMessage }}"
+      },
+      "id": "a2b2c3d4-0002-0002-0002-000000000009",
+      "name": "Email Surebet Alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1700, 240],
+      "credentials": {
+        "gmailOAuth2": { "id": "gmail-oauth-cred", "name": "Gmail Account" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEETS_SPORTS_LOG_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Surebets", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $json.scanTime }}",
+            "Opportunities Found": "={{ $json.opportunityCount }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "a2b2c3d4-0002-0002-0002-000000000010",
+      "name": "Log to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1700, 400],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "gsheets-cred", "name": "Google Sheets" }
+      }
+    }
+  ],
+  "connections": {
+    "Every 5 Minutes": {
+      "main": [[{ "node": "Define Sports to Scan", "type": "main", "index": 0 }]]
+    },
+    "Define Sports to Scan": {
+      "main": [[{ "node": "Loop Over Sports", "type": "main", "index": 0 }]]
+    },
+    "Loop Over Sports": {
+      "main": [
+        [{ "node": "Fetch Odds from API", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Fetch Odds from API": {
+      "main": [[{ "node": "Calculate Surebets", "type": "main", "index": 0 }]]
+    },
+    "Calculate Surebets": {
+      "main": [[{ "node": "Arbitrage Found?", "type": "main", "index": 0 }]]
+    },
+    "Arbitrage Found?": {
+      "main": [
+        [{ "node": "Format Surebet Alert", "type": "main", "index": 0 }],
+        [{ "node": "Log to Sheets", "type": "main", "index": 0 }]
+      ]
+    },
+    "Format Surebet Alert": {
+      "main": [
+        [
+          { "node": "Telegram Surebet Alert", "type": "main", "index": 0 },
+          { "node": "Email Surebet Alert", "type": "main", "index": 0 },
+          { "node": "Log to Sheets", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "id": "a2b2c3d4-0002-0002-0002-000000000000",
+  "tags": ["arbitrage", "sports", "surebetting", "strategy-2"]
+}

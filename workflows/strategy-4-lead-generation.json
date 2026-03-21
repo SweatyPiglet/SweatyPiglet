@@ -1,0 +1,424 @@
+{
+  "name": "Strategy 4: B2B Lead Generation & Outreach Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000001",
+      "name": "Weekdays at 9am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Target cities and business categories for lead generation\n// Focus on local businesses that lack automation (prime consulting targets)\nconst cities = ($env.LEAD_TARGET_CITIES || 'New York,Los Angeles,Chicago').split(',');\nconst categories = ($env.LEAD_TARGET_CATEGORIES || 'restaurant,dentist,hair_care,plumber').split(',');\n\nconst combinations = [];\nfor (const city of cities) {\n  for (const category of categories) {\n    combinations.push({\n      city: city.trim(),\n      category: category.trim(),\n      query: `${category.trim()} in ${city.trim()}`\n    });\n  }\n}\n\n// Shuffle to vary lead sources each run\ncombinations.sort(() => Math.random() - 0.5);\n\n// Process top 5 combinations per run to stay within API quotas\nreturn combinations.slice(0, 5).map(c => ({ json: c }));"
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000002",
+      "name": "Define Target Markets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000003",
+      "name": "Loop Markets",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://maps.googleapis.com/maps/api/place/textsearch/json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "query", "value": "={{ $json.query }}" },
+            { "name": "key", "value": "={{ $env.GOOGLE_MAPS_API_KEY }}" },
+            { "name": "type", "value": "={{ $json.category }}" }
+          ]
+        },
+        "options": { "timeout": 10000 }
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000004",
+      "name": "Google Maps Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [840, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract business details from Google Maps response\nconst mapsResponse = $input.first().json;\nconst targetInfo = $('Loop Markets').first().json;\n\nconst results = mapsResponse.results || [];\n\nconst leads = results.slice(0, 10).map(place => ({\n  businessName: place.name,\n  address: place.formatted_address,\n  city: targetInfo.city,\n  category: targetInfo.category,\n  rating: place.rating,\n  reviewCount: place.user_ratings_total,\n  placeId: place.place_id,\n  website: null, // Will be enriched in next step\n  // Scoring: higher score = better lead (low rating = pain point, few reviews = opportunity)\n  leadScore: (\n    (place.rating < 4.0 ? 20 : 0) +           // struggling business\n    (place.user_ratings_total < 50 ? 15 : 0) + // low online presence\n    (place.user_ratings_total > 5 ? 10 : 0)    // has some activity\n  )\n}));\n\n// Sort by lead score (highest priority first)\nleads.sort((a, b) => b.leadScore - a.leadScore);\n\nreturn leads.slice(0, 5).map(l => ({ json: l }));"
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000005",
+      "name": "Extract & Score Leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1040, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000006",
+      "name": "Loop Leads",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [1240, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://maps.googleapis.com/maps/api/place/details/json",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "place_id", "value": "={{ $json.placeId }}" },
+            { "name": "fields", "value": "name,website,formatted_phone_number,international_phone_number" },
+            { "name": "key", "value": "={{ $env.GOOGLE_MAPS_API_KEY }}" }
+          ]
+        },
+        "options": { "timeout": 10000 }
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000007",
+      "name": "Get Place Details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1440, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const leadData = $('Loop Leads').first().json;\nconst detailsResponse = $input.first().json;\nconst details = detailsResponse.result || {};\n\nconst website = details.website || null;\nconst phone = details.formatted_phone_number || details.international_phone_number || null;\n\n// Extract domain from website for email finding\nlet domain = null;\nif (website) {\n  try {\n    const url = new URL(website);\n    domain = url.hostname.replace('www.', '');\n  } catch (e) {\n    domain = null;\n  }\n}\n\nreturn [{\n  json: {\n    ...leadData,\n    website,\n    phone,\n    domain,\n    hasWebsite: !!website,\n    // Priority: businesses with websites are better targets (they already invest in online presence)\n    enrichedScore: leadData.leadScore + (website ? 25 : 0) + (phone ? 10 : 0)\n  }\n}];"
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000008",
+      "name": "Enrich Lead Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1640, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-website",
+              "leftValue": "={{ $json.hasWebsite }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000009",
+      "name": "Has Website?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1840, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.hunter.io/v2/email-finder",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "domain", "value": "={{ $json.domain }}" },
+            { "name": "company", "value": "={{ $json.businessName }}" },
+            { "name": "api_key", "value": "={{ $env.HUNTER_IO_API_KEY }}" }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": { "response": { "neverError": true } }
+        }
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000010",
+      "name": "Find Email via Hunter.io",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2040, 180]
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $('Has Website?').first().json;\nconst hunterResponse = $input.first().json;\n\nconst email = hunterResponse.data?.email || null;\nconst emailConfidence = hunterResponse.data?.score || 0;\nconst firstName = hunterResponse.data?.first_name || 'Business Owner';\nconst lastName = hunterResponse.data?.last_name || '';\n\nif (!email || emailConfidence < 50) {\n  // Skip low-confidence emails\n  return [];\n}\n\nreturn [{\n  json: {\n    ...lead,\n    email,\n    emailConfidence,\n    contactName: `${firstName} ${lastName}`.trim(),\n    firstName\n  }\n}];"
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000011",
+      "name": "Validate Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2240, 180]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": { "__rl": true, "value": "gpt-4o", "mode": "list" },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are an expert B2B sales copywriter. Write personalized, concise cold emails that get responses. The sender offers N8N workflow automation services to local businesses. Keep emails under 150 words. No fluff. Lead with a specific insight about THEIR business. End with a clear, low-friction CTA. Sound like a real person, not a sales robot."
+            },
+            {
+              "role": "user",
+              "content": "=Write a cold email to this business owner:\n\nBusiness: {{ $json.businessName }}\nType: {{ $json.category }}\nCity: {{ $json.city }}\nWebsite: {{ $json.website }}\nRating: {{ $json.rating }}/5 ({{ $json.reviewCount }} reviews)\nContact: {{ $json.firstName }}\n\nOffer: Automation services using N8N (workflow automation platform). Examples relevant to their industry:\n- Auto-respond to Google reviews and inquiries\n- Appointment reminders via SMS/email\n- Automated follow-up after service\n- Review collection campaigns\n- Social media auto-posting\n- Monthly reporting dashboards\n\nPricing: Starting at $497/month setup + $197/month maintenance.\n\nRules:\n- Start with something specific about THEIR business (mention their rating or city)\n- Keep it under 150 words\n- One specific benefit for their industry\n- CTA: 15-minute call this week\n- Subject line: make it feel personal, not salesy\n- Return format: SUBJECT: [subject]\\n\\n[email body]"
+            }
+          ]
+        },
+        "options": { "maxTokens": 400, "temperature": 0.8 }
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000012",
+      "name": "Generate Personalized Pitch",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1.8,
+      "position": [2440, 180],
+      "credentials": {
+        "openAiApi": { "id": "openai-cred", "name": "OpenAI" }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $('Validate Email').first().json;\nconst aiResponse = $input.first().json;\n\nconst emailContent = aiResponse.message?.content || aiResponse.choices?.[0]?.message?.content || '';\n\n// Parse subject and body\nconst subjectMatch = emailContent.match(/^SUBJECT:\\s*(.+)$/m);\nconst subject = subjectMatch ? subjectMatch[1].trim() : `Quick question about ${lead.businessName}`;\n\nconst body = emailContent.replace(/^SUBJECT:.+$/m, '').trim();\n\n// Calculate follow-up dates\nconst now = new Date();\nconst followUp2 = new Date(now.getTime() + 2 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];\nconst followUp5 = new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];\nconst followUp10 = new Date(now.getTime() + 10 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];\n\nreturn [{\n  json: {\n    ...lead,\n    emailSubject: subject,\n    emailBody: body,\n    followUpDate2: followUp2,\n    followUpDate5: followUp5,\n    followUpDate10: followUp10,\n    sentAt: now.toISOString(),\n    status: 'initial_sent'\n  }\n}];"
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000013",
+      "name": "Prepare Email Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2640, 180]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "={{ $json.emailSubject }}",
+        "emailType": "text",
+        "message": "={{ $json.emailBody }}",
+        "options": {
+          "senderName": "={{ $env.SENDER_NAME || 'Your Name' }}"
+        }
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000014",
+      "name": "Send Cold Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [2840, 80],
+      "credentials": {
+        "gmailOAuth2": { "id": "gmail-oauth-cred", "name": "Gmail Account" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEETS_LEADS_LOG_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Leads CRM", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Business Name": "={{ $json.businessName }}",
+            "Category": "={{ $json.category }}",
+            "City": "={{ $json.city }}",
+            "Website": "={{ $json.website }}",
+            "Email": "={{ $json.email }}",
+            "Contact Name": "={{ $json.contactName }}",
+            "Rating": "={{ $json.rating }}",
+            "Reviews": "={{ $json.reviewCount }}",
+            "Lead Score": "={{ $json.enrichedScore }}",
+            "Email Confidence": "={{ $json.emailConfidence }}",
+            "Subject Sent": "={{ $json.emailSubject }}",
+            "Sent At": "={{ $json.sentAt }}",
+            "Status": "={{ $json.status }}",
+            "Follow Up D+2": "={{ $json.followUpDate2 }}",
+            "Follow Up D+5": "={{ $json.followUpDate5 }}",
+            "Follow Up D+10": "={{ $json.followUpDate10 }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000015",
+      "name": "Log Lead to CRM Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2840, 260],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "gsheets-cred", "name": "Google Sheets" }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000016",
+      "name": "Daily Follow-Up Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 700]
+    },
+    {
+      "parameters": {
+        "operation": "readAllRows",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEETS_LEADS_LOG_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Leads CRM", "mode": "name" },
+        "options": {}
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000017",
+      "name": "Read CRM Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [440, 700],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "gsheets-cred", "name": "Google Sheets" }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const today = new Date().toISOString().split('T')[0];\nconst allLeads = $input.all();\n\n// Find leads due for follow-up today\nconst dueForFollowUp = allLeads.filter(item => {\n  const lead = item.json;\n  if (lead.Status === 'replied' || lead.Status === 'unsubscribed') return false;\n  \n  const due2 = lead['Follow Up D+2'];\n  const due5 = lead['Follow Up D+5'];\n  const due10 = lead['Follow Up D+10'];\n  \n  if (due2 === today && lead.Status === 'initial_sent') return true;\n  if (due5 === today && lead.Status === 'followup_2_sent') return true;\n  if (due10 === today && lead.Status === 'followup_5_sent') return true;\n  \n  return false;\n}).map(item => ({\n  json: {\n    ...item.json,\n    followUpStage: (\n      item.json['Follow Up D+2'] === today ? 2 :\n      item.json['Follow Up D+5'] === today ? 5 : 10\n    )\n  }\n}));\n\nreturn dueForFollowUp;"
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000018",
+      "name": "Filter Due Follow-Ups",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 700]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": { "__rl": true, "value": "gpt-4o-mini", "mode": "list" },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a B2B sales expert. Write brief, non-pushy follow-up emails. Each follow-up should have a slightly different angle. Keep under 80 words. Sound human. No templates. Return SUBJECT: [subject]\\n\\n[body]"
+            },
+            {
+              "role": "user",
+              "content": "=Write follow-up #{{ $json.followUpStage === 2 ? '1' : $json.followUpStage === 5 ? '2' : '3' }} for:\n\nBusiness: {{ $json['Business Name'] }}\nFirst contact: {{ $json['Sent At'] }}\nPrevious subject: {{ $json['Subject Sent'] }}\nFollow-up number: {{ $json.followUpStage }} days after initial\n\nAngle for this follow-up:\n{{ $json.followUpStage === 2 ? 'Check if they saw the first email. Mention one concrete result another similar business got from automation (make up a plausible example like 40% fewer no-shows for a dentist).' : $json.followUpStage === 5 ? 'New angle: mention a specific automation relevant to their business they might not have considered. Make it feel like you just thought of something perfect for them.' : 'Final follow-up. Be direct - if not interested, no hard feelings. But if they ARE open to it, here is what working together would look like in 3 bullet points.' }}"
+            }
+          ]
+        },
+        "options": { "maxTokens": 300 }
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000019",
+      "name": "Generate Follow-Up Email",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1.8,
+      "position": [840, 700],
+      "credentials": {
+        "openAiApi": { "id": "openai-cred", "name": "OpenAI" }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json['Email'] }}",
+        "subject": "=Re: {{ $json['Subject Sent'] }}",
+        "emailType": "text",
+        "message": "={{ ($('Generate Follow-Up Email').first().json.message?.content || '').replace(/^SUBJECT:.+\\n\\n/m, '') }}"
+      },
+      "id": "a4b4c4d4-0004-0004-0004-000000000020",
+      "name": "Send Follow-Up",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1040, 700],
+      "credentials": {
+        "gmailOAuth2": { "id": "gmail-oauth-cred", "name": "Gmail Account" }
+      }
+    }
+  ],
+  "connections": {
+    "Weekdays at 9am": {
+      "main": [[{ "node": "Define Target Markets", "type": "main", "index": 0 }]]
+    },
+    "Define Target Markets": {
+      "main": [[{ "node": "Loop Markets", "type": "main", "index": 0 }]]
+    },
+    "Loop Markets": {
+      "main": [
+        [{ "node": "Google Maps Search", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Google Maps Search": {
+      "main": [[{ "node": "Extract & Score Leads", "type": "main", "index": 0 }]]
+    },
+    "Extract & Score Leads": {
+      "main": [[{ "node": "Loop Leads", "type": "main", "index": 0 }]]
+    },
+    "Loop Leads": {
+      "main": [
+        [{ "node": "Get Place Details", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Get Place Details": {
+      "main": [[{ "node": "Enrich Lead Data", "type": "main", "index": 0 }]]
+    },
+    "Enrich Lead Data": {
+      "main": [[{ "node": "Has Website?", "type": "main", "index": 0 }]]
+    },
+    "Has Website?": {
+      "main": [
+        [{ "node": "Find Email via Hunter.io", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Find Email via Hunter.io": {
+      "main": [[{ "node": "Validate Email", "type": "main", "index": 0 }]]
+    },
+    "Validate Email": {
+      "main": [[{ "node": "Generate Personalized Pitch", "type": "main", "index": 0 }]]
+    },
+    "Generate Personalized Pitch": {
+      "main": [[{ "node": "Prepare Email Data", "type": "main", "index": 0 }]]
+    },
+    "Prepare Email Data": {
+      "main": [
+        [
+          { "node": "Send Cold Email", "type": "main", "index": 0 },
+          { "node": "Log Lead to CRM Sheet", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Daily Follow-Up Check": {
+      "main": [[{ "node": "Read CRM Sheet", "type": "main", "index": 0 }]]
+    },
+    "Read CRM Sheet": {
+      "main": [[{ "node": "Filter Due Follow-Ups", "type": "main", "index": 0 }]]
+    },
+    "Filter Due Follow-Ups": {
+      "main": [[{ "node": "Generate Follow-Up Email", "type": "main", "index": 0 }]]
+    },
+    "Generate Follow-Up Email": {
+      "main": [[{ "node": "Send Follow-Up", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "id": "a4b4c4d4-0004-0004-0004-000000000000",
+  "tags": ["leads", "outreach", "b2b", "consulting", "strategy-4"]
+}

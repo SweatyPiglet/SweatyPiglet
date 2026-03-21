@@ -1,0 +1,363 @@
+{
+  "name": "Strategy 5: AI Digital Product Factory (Etsy + Gumroad)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * 1"
+            }
+          ]
+        }
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000001",
+      "name": "Weekly Monday 7am",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://trends.google.com/trends/api/dailytrends",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "hl", "value": "en-US" },
+            { "name": "tz", "value": "-300" },
+            { "name": "geo", "value": "US" }
+          ]
+        },
+        "options": {
+          "timeout": 10000,
+          "response": { "response": { "neverError": true } }
+        }
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000002",
+      "name": "Fetch Google Trends",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 200]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.etsy.com/c/paper-party-supplies",
+        "options": {
+          "timeout": 15000,
+          "response": { "response": { "neverError": true, "responseFormat": "text" } }
+        }
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000003",
+      "name": "Fetch Etsy Trending",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 400]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": { "__rl": true, "value": "gpt-4o", "mode": "list" },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are an Etsy digital products expert with 10 years experience selling printables, planners, and digital downloads. You know what sells on Etsy and Gumroad. You generate product concepts that are highly specific to trending niches and easy to create."
+            },
+            {
+              "role": "user",
+              "content": "Generate 5 specific digital product ideas to create and sell on Etsy/Gumroad RIGHT NOW based on these top niches for printable digital downloads:\n\n1. Productivity & Planning (planners, trackers, habit trackers)\n2. Health & Wellness (meal plans, workout logs, mindfulness journals)\n3. Business & Finance (budget templates, invoice templates, business plans)\n4. Wedding & Events (checklists, seating charts, invitations editable templates)\n5. Education & Kids (worksheets, flashcards, activity sheets)\n\nFor each product, provide:\n- Product name (specific, searchable title for Etsy SEO)\n- Format: PDF printable, digital download\n- Exact content to include (list 8-10 specific pages/sheets)\n- Target customer (who needs this)\n- Suggested price: $3-15\n- Top 5 Etsy tags\n- Why it will sell well right now\n\nReturn as JSON array with fields: name, format, pages, targetCustomer, price, tags, sellReason"
+            }
+          ]
+        },
+        "options": { "maxTokens": 2000, "temperature": 0.8 }
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000004",
+      "name": "Generate Product Concepts",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1.8,
+      "position": [680, 300],
+      "credentials": {
+        "openAiApi": { "id": "openai-cred", "name": "OpenAI" }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const aiResponse = $input.first().json;\nconst content = aiResponse.message?.content || aiResponse.choices?.[0]?.message?.content || '[]';\n\n// Parse JSON from response\nlet products = [];\ntry {\n  // Extract JSON array from response\n  const jsonMatch = content.match(/\\[([\\s\\S]+)\\]/);\n  if (jsonMatch) {\n    products = JSON.parse(`[${jsonMatch[1]}]`);\n  }\n} catch (e) {\n  // Fallback if JSON parsing fails\n  products = [\n    {\n      name: '2025 Daily Planner Printable - Undated Weekly & Monthly Organizer',\n      format: 'PDF Printable',\n      pages: ['Monthly overview', 'Weekly layout', 'Daily schedule', 'Habit tracker', 'Goal setting page', 'Notes section', 'Expense tracker', 'Reading list'],\n      targetCustomer: 'Busy professionals and students who want to get organized',\n      price: 7.99,\n      tags: ['printable planner', 'daily planner', 'weekly planner', 'digital planner', 'productivity'],\n      sellReason: 'Planners are perennial bestsellers on Etsy with high search volume year-round'\n    }\n  ];\n}\n\n// Process top 3 products only per week\nreturn products.slice(0, 3).map(p => ({ json: p }));"
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000005",
+      "name": "Parse Product Ideas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000006",
+      "name": "Loop Products",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [1100, 300]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": { "__rl": true, "value": "gpt-4o", "mode": "list" },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a digital product creator. Generate complete, ready-to-use content for digital printable products. The content should be detailed, professional, and immediately usable. Format output as clean text that can be placed directly into a PDF template."
+            },
+            {
+              "role": "user",
+              "content": "=Create the COMPLETE content for this digital product:\n\nProduct: {{ $json.name }}\nFormat: {{ $json.format }}\nPages to include: {{ $json.pages.join(', ') }}\nTarget customer: {{ $json.targetCustomer }}\n\nFor each page/section, provide:\n1. The exact section title\n2. All text, labels, headers, and prompts that should appear on that page\n3. Any instructions or helper text\n\nMake it professional, clean, and genuinely useful. This will be formatted into a beautiful PDF design.\n\nAlso provide:\n- SHORT Etsy listing title (60 chars max, keyword-rich)\n- Etsy listing description (400 words, conversational, include benefits, what's included, how to use)\n- 13 Etsy tags (comma separated)\n- Suggested price: ${{ $json.price }}\n\nFormat response as:\nTITLE: [title]\nDESCRIPTION: [description]\nTAGS: [tags]\nPRICE: [price]\n\nPRODUCT CONTENT:\n[all page content]"
+            }
+          ]
+        },
+        "options": { "maxTokens": 3000, "temperature": 0.7 }
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000007",
+      "name": "Generate Product Content",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1.8,
+      "position": [1300, 300],
+      "credentials": {
+        "openAiApi": { "id": "openai-cred", "name": "OpenAI" }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const productConcept = $('Loop Products').first().json;\nconst aiResponse = $input.first().json;\nconst content = aiResponse.message?.content || aiResponse.choices?.[0]?.message?.content || '';\n\n// Parse structured response\nconst titleMatch = content.match(/^TITLE:\\s*(.+)$/m);\nconst descMatch = content.match(/^DESCRIPTION:\\s*([\\s\\S]+?)^TAGS:/m);\nconst tagsMatch = content.match(/^TAGS:\\s*(.+)$/m);\nconst priceMatch = content.match(/^PRICE:\\s*(\\d+\\.?\\d*)$/m);\nconst productContentMatch = content.match(/^PRODUCT CONTENT:[\\s\\S]*?\\n([\\s\\S]+)$/m);\n\nconst listingTitle = titleMatch ? titleMatch[1].trim() : productConcept.name.substring(0, 60);\nconst description = descMatch ? descMatch[1].trim() : `Digital download: ${productConcept.name}. ${productConcept.sellReason}`;\nconst tags = tagsMatch ? tagsMatch[1].split(',').map(t => t.trim()).slice(0, 13) : productConcept.tags;\nconst price = priceMatch ? parseFloat(priceMatch[1]) : productConcept.price;\nconst productContent = productContentMatch ? productContentMatch[1].trim() : content;\n\n// Generate a unique product ID\nconst productId = `product_${Date.now()}`;\n\n// Build Gumroad-compatible HTML description\nconst gumroadDescription = `<h2>${listingTitle}</h2>\\n<p>${description}</p>\\n<h3>What You Get:</h3>\\n<ul>${productConcept.pages.map(p => `<li>${p}</li>`).join('')}</ul>\\n<p><strong>Format:</strong> ${productConcept.format} | Instant Download</p>`;\n\nreturn [{\n  json: {\n    productId,\n    productName: productConcept.name,\n    listingTitle,\n    description,\n    gumroadDescription,\n    tags,\n    price,\n    format: productConcept.format,\n    targetCustomer: productConcept.targetCustomer,\n    productContent,\n    category: 'Planners & Organizers',\n    createdAt: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000008",
+      "name": "Parse & Prepare Listing",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1500, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.gumroad.com/v2/products",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "body": {
+          "access_token": "={{ $env.GUMROAD_ACCESS_TOKEN }}",
+          "name": "={{ $json.listingTitle }}",
+          "description": "={{ $json.gumroadDescription }}",
+          "price": "={{ Math.round($json.price * 100) }}",
+          "published": "false",
+          "tags": "={{ $json.tags.join(',') }}"
+        },
+        "options": {
+          "timeout": 15000,
+          "response": { "response": { "neverError": true } }
+        }
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000009",
+      "name": "Create Gumroad Product",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1700, 180]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openapi.etsy.com/v3/application/shops/{{ $env.ETSY_SHOP_ID }}/listings",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{ $env.ETSY_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "quantity": 999,
+          "title": "={{ $json.listingTitle }}",
+          "description": "={{ $json.description }}",
+          "price": "={{ $json.price }}",
+          "who_made": "i_did",
+          "when_made": "made_to_order",
+          "taxonomy_id": 2078,
+          "type": "download",
+          "is_digital": true,
+          "state": "draft",
+          "tags": "={{ $json.tags.slice(0, 13) }}"
+        },
+        "options": {
+          "timeout": 15000,
+          "response": { "response": { "neverError": true } }
+        }
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000010",
+      "name": "Create Etsy Listing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1700, 380]
+    },
+    {
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": { "__rl": true, "value": "gpt-4o-mini", "mode": "list" },
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=Write 5 Pinterest pin descriptions for this digital product. Each should be 100-150 words, include keywords, and end with a call to action. Make each unique and target different angles/benefits.\n\nProduct: {{ $json.listingTitle }}\nTarget customer: {{ $json.targetCustomer }}\nKey benefit: {{ $json.productName }}\n\nReturn as a JSON array of strings."
+            }
+          ]
+        },
+        "options": { "maxTokens": 800 }
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000011",
+      "name": "Generate Pinterest Content",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1.8,
+      "position": [1700, 560],
+      "credentials": {
+        "openAiApi": { "id": "openai-cred", "name": "OpenAI" }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const productData = $('Parse & Prepare Listing').first().json;\nconst gumroadResponse = $('Create Gumroad Product').first().json;\nconst etsyResponse = $('Create Etsy Listing').first().json;\nconst pinterestAI = $('Generate Pinterest Content').first().json;\n\nconst pinterestContent = pinterestAI.message?.content || '';\nlet pinDescriptions = [];\ntry {\n  const jsonMatch = pinterestContent.match(/\\[([\\s\\S]+)\\]/);\n  if (jsonMatch) pinDescriptions = JSON.parse(`[${jsonMatch[1]}]`);\n} catch (e) {\n  pinDescriptions = [pinterestContent.substring(0, 200)];\n}\n\nconst gumroadProductId = gumroadResponse.product?.id || null;\nconst gumroadUrl = gumroadResponse.product?.short_url || null;\nconst etsyListingId = etsyResponse.listing_id || etsyResponse.data?.listing_id || null;\n\nreturn [{\n  json: {\n    ...productData,\n    gumroadProductId,\n    gumroadUrl,\n    etsyListingId,\n    pinDescriptions,\n    summary: `Created: ${productData.listingTitle} | Gumroad: ${gumroadProductId ? 'OK' : 'FAILED'} | Etsy: ${etsyListingId ? 'OK' : 'FAILED'}`\n  }\n}];"
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000012",
+      "name": "Compile Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1920, 380]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "=🛍 NEW DIGITAL PRODUCT CREATED!\n\n{{ $json.listingTitle }}\n\nPrice: ${{ $json.price }}\nFormat: {{ $json.format }}\nTarget: {{ $json.targetCustomer }}\n\nGumroad: {{ $json.gumroadUrl || 'Needs manual review' }}\nEtsy: Listing ID {{ $json.etsyListingId || 'Needs manual review' }}\n\n⚠️ Remember to:\n1. Upload the actual PDF file to both platforms\n2. Add product images/mockups\n3. Set listings to ACTIVE after review",
+        "additionalFields": {}
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000013",
+      "name": "Telegram Product Created",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [2120, 300],
+      "credentials": {
+        "telegramApi": { "id": "telegram-bot-cred", "name": "Telegram Bot" }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 14 * * *"
+            }
+          ]
+        }
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000014",
+      "name": "Daily Pinterest Promotion",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 760]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.pinterest.com/v5/boards",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{ $env.PINTEREST_ACCESS_TOKEN }}" }
+          ]
+        },
+        "options": { "timeout": 10000 }
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000015",
+      "name": "Get Pinterest Boards",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 760]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pinterest promotion: pin products from our Gumroad/Etsy store\n// This is a simplified version - in production you'd read from a products database\nconst boardsResponse = $input.first().json;\nconst boards = boardsResponse.items || [];\n\nif (boards.length === 0) {\n  return [{ json: { skipped: true, reason: 'No Pinterest boards found' } }];\n}\n\n// Use the first board for now\nconst board = boards[0];\n\nreturn [{\n  json: {\n    boardId: board.id,\n    boardName: board.name,\n    ready: true\n  }\n}];"
+      },
+      "id": "a5b5c5d5-0005-0005-0005-000000000016",
+      "name": "Select Pinterest Board",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 760]
+    }
+  ],
+  "connections": {
+    "Weekly Monday 7am": {
+      "main": [
+        [
+          { "node": "Fetch Google Trends", "type": "main", "index": 0 },
+          { "node": "Fetch Etsy Trending", "type": "main", "index": 0 },
+          { "node": "Generate Product Concepts", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Generate Product Concepts": {
+      "main": [[{ "node": "Parse Product Ideas", "type": "main", "index": 0 }]]
+    },
+    "Parse Product Ideas": {
+      "main": [[{ "node": "Loop Products", "type": "main", "index": 0 }]]
+    },
+    "Loop Products": {
+      "main": [
+        [{ "node": "Generate Product Content", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Generate Product Content": {
+      "main": [[{ "node": "Parse & Prepare Listing", "type": "main", "index": 0 }]]
+    },
+    "Parse & Prepare Listing": {
+      "main": [
+        [
+          { "node": "Create Gumroad Product", "type": "main", "index": 0 },
+          { "node": "Create Etsy Listing", "type": "main", "index": 0 },
+          { "node": "Generate Pinterest Content", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Create Gumroad Product": {
+      "main": [[{ "node": "Compile Results", "type": "main", "index": 0 }]]
+    },
+    "Create Etsy Listing": {
+      "main": [[{ "node": "Compile Results", "type": "main", "index": 0 }]]
+    },
+    "Generate Pinterest Content": {
+      "main": [[{ "node": "Compile Results", "type": "main", "index": 0 }]]
+    },
+    "Compile Results": {
+      "main": [[{ "node": "Telegram Product Created", "type": "main", "index": 0 }]]
+    },
+    "Daily Pinterest Promotion": {
+      "main": [[{ "node": "Get Pinterest Boards", "type": "main", "index": 0 }]]
+    },
+    "Get Pinterest Boards": {
+      "main": [[{ "node": "Select Pinterest Board", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "id": "a5b5c5d5-0005-0005-0005-000000000000",
+  "tags": ["digital-products", "etsy", "gumroad", "passive-income", "strategy-5"]
+}

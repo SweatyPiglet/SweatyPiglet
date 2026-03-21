@@ -1,0 +1,325 @@
+{
+  "name": "Strategy 1: Multi-Exchange Crypto Arbitrage Scanner",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000001",
+      "name": "Every 30 Seconds",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.binance.com/api/v3/ticker/bookTicker",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "symbol", "value": "BTCUSDT" }
+          ]
+        },
+        "options": { "timeout": 5000, "response": { "response": { "neverError": true } } }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000002",
+      "name": "Binance BTC",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 80]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.binance.com/api/v3/ticker/bookTicker",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "symbol", "value": "ETHUSDT" }
+          ]
+        },
+        "options": { "timeout": 5000, "response": { "response": { "neverError": true } } }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000003",
+      "name": "Binance ETH",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 200]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.kraken.com/0/public/Ticker",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "pair", "value": "XBTUSD,ETHUSD,SOLUSD" }
+          ]
+        },
+        "options": { "timeout": 5000, "response": { "response": { "neverError": true } } }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000004",
+      "name": "Kraken All Pairs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 320]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.bybit.com/v5/market/tickers",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "category", "value": "spot" },
+            { "name": "symbol", "value": "BTCUSDT" }
+          ]
+        },
+        "options": { "timeout": 5000, "response": { "response": { "neverError": true } } }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000005",
+      "name": "Bybit BTC",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 440]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.okx.com/api/v5/market/ticker",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "instId", "value": "BTC-USDT" }
+          ]
+        },
+        "options": { "timeout": 5000, "response": { "response": { "neverError": true } } }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000006",
+      "name": "OKX BTC",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 560]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.coinbase.com/v2/exchange-rates",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "currency", "value": "BTC" }
+          ]
+        },
+        "options": { "timeout": 5000, "response": { "response": { "neverError": true } } }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000007",
+      "name": "Coinbase BTC",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 680]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================================\n// CRYPTO ARBITRAGE CALCULATION ENGINE v1.0\n// Normalizes responses from 5 exchanges, finds best spread\n// across BTC/USDT for all exchange pairs\n// ============================================================\n\nconst FEES = {\n  binance_btc:  { taker: 0.001  },  // 0.10%\n  binance_eth:  { taker: 0.001  },\n  kraken:       { taker: 0.0026 },  // 0.26%\n  bybit:        { taker: 0.001  },  // 0.10%\n  okx:          { taker: 0.001  },  // 0.10%\n  coinbase:     { taker: 0.006  },  // 0.60%\n};\n\nconst MIN_SPREAD_PCT = parseFloat($env.CRYPTO_ARB_MIN_SPREAD_PCT || '0.5');\n\n// Gather all input items\nconst allItems = $input.all();\n\n// Extract raw data by node name\nfunction getByNode(name) {\n  return allItems.find(i => i.json._node === name || (i.pairedItem && i.json));\n}\n\n// Build normalized price map per exchange\nconst prices = {};\n\nfor (const item of allItems) {\n  const raw = item.json;\n  \n  // Binance book ticker: { symbol, bidPrice, askPrice }\n  if (raw.symbol === 'BTCUSDT' && raw.bidPrice && !raw.result) {\n    prices.binance_btc = {\n      exchange: 'Binance',\n      pair: 'BTC/USDT',\n      bid: parseFloat(raw.bidPrice),\n      ask: parseFloat(raw.askPrice),\n      fee: FEES.binance_btc.taker\n    };\n  } else if (raw.symbol === 'ETHUSDT' && raw.bidPrice && !raw.result) {\n    prices.binance_eth = {\n      exchange: 'Binance',\n      pair: 'ETH/USDT',\n      bid: parseFloat(raw.bidPrice),\n      ask: parseFloat(raw.askPrice),\n      fee: FEES.binance_eth.taker\n    };\n  }\n  \n  // Kraken: { error: [], result: { XXBTZUSD: { b: [bid], a: [ask] } } }\n  if (raw.result && raw.result.XXBTZUSD) {\n    const k = raw.result.XXBTZUSD;\n    prices.kraken_btc = {\n      exchange: 'Kraken',\n      pair: 'BTC/USD',\n      bid: parseFloat(k.b[0]),\n      ask: parseFloat(k.a[0]),\n      fee: FEES.kraken.taker\n    };\n  }\n  if (raw.result && raw.result.XETHZUSD) {\n    const k = raw.result.XETHZUSD;\n    prices.kraken_eth = {\n      exchange: 'Kraken',\n      pair: 'ETH/USD',\n      bid: parseFloat(k.b[0]),\n      ask: parseFloat(k.a[0]),\n      fee: FEES.kraken.taker\n    };\n  }\n  \n  // Bybit v5: { result: { list: [{ symbol, bid1Price, ask1Price }] } }\n  if (raw.result && raw.result.list && raw.result.list[0] && raw.result.list[0].symbol === 'BTCUSDT') {\n    const t = raw.result.list[0];\n    prices.bybit_btc = {\n      exchange: 'Bybit',\n      pair: 'BTC/USDT',\n      bid: parseFloat(t.bid1Price),\n      ask: parseFloat(t.ask1Price),\n      fee: FEES.bybit.taker\n    };\n  }\n  \n  // OKX: { data: [{ instId, bidPx, askPx }] }\n  if (raw.data && raw.data[0] && raw.data[0].instId === 'BTC-USDT') {\n    const t = raw.data[0];\n    prices.okx_btc = {\n      exchange: 'OKX',\n      pair: 'BTC/USDT',\n      bid: parseFloat(t.bidPx),\n      ask: parseFloat(t.askPx),\n      fee: FEES.okx.taker\n    };\n  }\n  \n  // Coinbase exchange-rates: { data: { currency, rates: { USD: '...' } } }\n  if (raw.data && raw.data.currency === 'BTC' && raw.data.rates && raw.data.rates.USD) {\n    const mid = parseFloat(raw.data.rates.USD);\n    // Approximate spread from mid price\n    prices.coinbase_btc = {\n      exchange: 'Coinbase',\n      pair: 'BTC/USD',\n      bid: mid * (1 - 0.0003),\n      ask: mid * (1 + 0.0003),\n      fee: FEES.coinbase.taker\n    };\n  }\n}\n\n// Find arbitrage across all exchange pairs\nconst opportunities = [];\nconst exchangeKeys = Object.keys(prices);\n\nfor (let i = 0; i < exchangeKeys.length; i++) {\n  for (let j = 0; j < exchangeKeys.length; j++) {\n    if (i === j) continue;\n    \n    const buyEx = exchangeKeys[i];   // buy at ASK\n    const sellEx = exchangeKeys[j];  // sell at BID\n    \n    // Only compare same asset (both BTC or both ETH)\n    const buyPair = prices[buyEx].pair.split('/')[0];\n    const sellPair = prices[sellEx].pair.split('/')[0];\n    if (buyPair !== sellPair) continue;\n    \n    const buyPrice = prices[buyEx].ask;\n    const sellPrice = prices[sellEx].bid;\n    \n    if (!buyPrice || !sellPrice || buyPrice <= 0 || sellPrice <= 0) continue;\n    \n    const grossSpreadPct = ((sellPrice - buyPrice) / buyPrice) * 100;\n    const totalFeePct = (prices[buyEx].fee + prices[sellEx].fee) * 100;\n    const netProfitPct = grossSpreadPct - totalFeePct;\n    \n    if (netProfitPct > 0) {\n      const profitOn1000 = (1000 * netProfitPct / 100);\n      const profitOn10000 = profitOn1000 * 10;\n      \n      opportunities.push({\n        asset: buyPair,\n        buyExchange: prices[buyEx].exchange,\n        sellExchange: prices[sellEx].exchange,\n        buyAt: buyPrice,\n        sellAt: sellPrice,\n        grossSpreadPct: parseFloat(grossSpreadPct.toFixed(4)),\n        totalFeePct: parseFloat(totalFeePct.toFixed(4)),\n        netProfitPct: parseFloat(netProfitPct.toFixed(4)),\n        alertWorthy: netProfitPct >= MIN_SPREAD_PCT,\n        profitOn1000USD: parseFloat(profitOn1000.toFixed(2)),\n        profitOn10000USD: parseFloat(profitOn10000.toFixed(2)),\n        timestamp: new Date().toISOString()\n      });\n    }\n  }\n}\n\n// Sort by net profit descending\nopportunities.sort((a, b) => b.netProfitPct - a.netProfitPct);\n\nconst bestOpportunity = opportunities[0] || null;\nconst alertWorthy = bestOpportunity?.alertWorthy || false;\nconst priceSnapshot = Object.fromEntries(\n  Object.entries(prices).map(([k, v]) => [k, { bid: v.bid, ask: v.ask }])\n);\n\nreturn [{\n  json: {\n    scanTime: new Date().toISOString(),\n    priceSnapshot,\n    opportunities,\n    bestOpportunity,\n    alertWorthy,\n    totalOpportunities: opportunities.length,\n    exchangesCaptured: exchangeKeys.length\n  }\n}];"
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000008",
+      "name": "Calculate Arbitrage Spreads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [740, 380]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-alert",
+              "leftValue": "={{ $json.alertWorthy }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "true" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000009",
+      "name": "Spread > Threshold?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [960, 380]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst best = d.bestOpportunity;\nconst ts = new Date().toLocaleString('en-US', { timeZone: 'America/New_York' });\n\nconst allOpps = d.opportunities.slice(0, 5).map(o =>\n  `  ${o.buyExchange} → ${o.sellExchange} (${o.asset}): NET ${o.netProfitPct}% | $${o.profitOn1000USD}/1k`\n).join('\\n');\n\nconst message = [\n  `🚨 CRYPTO ARBITRAGE ALERT 🚨`,\n  ``,\n  `Asset:    ${best.asset}/USD(T)`,\n  `Buy on:   ${best.buyExchange}  @ $${best.buyAt.toLocaleString('en-US', {minimumFractionDigits: 2})}`,\n  `Sell on:  ${best.sellExchange} @ $${best.sellAt.toLocaleString('en-US', {minimumFractionDigits: 2})}`,\n  ``,\n  `Gross Spread: ${best.grossSpreadPct}%`,\n  `Total Fees:   ${best.totalFeePct}%`,\n  `NET PROFIT:   ${best.netProfitPct}% 🟢`,\n  ``,\n  `💰 Profit on $1,000:  $${best.profitOn1000USD}`,\n  `💰 Profit on $10,000: $${best.profitOn10000USD}`,\n  ``,\n  `All profitable pairs this scan:`,\n  allOpps,\n  ``,\n  `⏱ ${ts} ET`,\n  `Act fast — opportunities close within seconds!`\n].join('\\n');\n\nreturn [{ json: { ...d, alertMessage: message } }];"
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000010",
+      "name": "Format Alert Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1180, 240]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.alertMessage }}",
+        "additionalFields": {}
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000011",
+      "name": "Telegram Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1400, 120],
+      "credentials": {
+        "telegramApi": { "id": "telegram-bot-cred", "name": "Telegram Bot" }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.ALERT_EMAIL }}",
+        "subject": "=🚨 CRYPTO ARB: {{ $json.bestOpportunity.netProfitPct }}% net | {{ $json.bestOpportunity.buyExchange }} → {{ $json.bestOpportunity.sellExchange }}",
+        "emailType": "text",
+        "message": "={{ $json.alertMessage }}"
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000012",
+      "name": "Email Alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [1400, 260],
+      "credentials": {
+        "gmailOAuth2": { "id": "gmail-oauth-cred", "name": "Gmail Account" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEETS_CRYPTO_LOG_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Opportunities", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $json.bestOpportunity.timestamp }}",
+            "Asset": "={{ $json.bestOpportunity.asset }}",
+            "Buy Exchange": "={{ $json.bestOpportunity.buyExchange }}",
+            "Sell Exchange": "={{ $json.bestOpportunity.sellExchange }}",
+            "Buy Price": "={{ $json.bestOpportunity.buyAt }}",
+            "Sell Price": "={{ $json.bestOpportunity.sellAt }}",
+            "Gross Spread %": "={{ $json.bestOpportunity.grossSpreadPct }}",
+            "Fees %": "={{ $json.bestOpportunity.totalFeePct }}",
+            "Net Profit %": "={{ $json.bestOpportunity.netProfitPct }}",
+            "Profit $1000": "={{ $json.bestOpportunity.profitOn1000USD }}",
+            "Alert Sent": true
+          }
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000013",
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1400, 400],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "gsheets-cred", "name": "Google Sheets" }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": { "__rl": true, "value": "={{ $env.GOOGLE_SHEETS_CRYPTO_LOG_ID }}", "mode": "id" },
+        "sheetName": { "__rl": true, "value": "Scan Log", "mode": "name" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Timestamp": "={{ $json.scanTime }}",
+            "Exchanges Captured": "={{ $json.exchangesCaptured }}",
+            "Opportunities Found": "={{ $json.totalOpportunities }}",
+            "Best Net %": "={{ $json.bestOpportunity ? $json.bestOpportunity.netProfitPct : 0 }}",
+            "Alert Sent": false
+          }
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000014",
+      "name": "Log Scan (No Alert)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1180, 540],
+      "credentials": {
+        "googleSheetsOAuth2Api": { "id": "gsheets-cred", "name": "Google Sheets" }
+      }
+    }
+  ],
+  "connections": {
+    "Every 30 Seconds": {
+      "main": [
+        [
+          { "node": "Binance BTC", "type": "main", "index": 0 },
+          { "node": "Binance ETH", "type": "main", "index": 0 },
+          { "node": "Kraken All Pairs", "type": "main", "index": 0 },
+          { "node": "Bybit BTC", "type": "main", "index": 0 },
+          { "node": "OKX BTC", "type": "main", "index": 0 },
+          { "node": "Coinbase BTC", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Binance BTC": {
+      "main": [[{ "node": "Calculate Arbitrage Spreads", "type": "main", "index": 0 }]]
+    },
+    "Binance ETH": {
+      "main": [[{ "node": "Calculate Arbitrage Spreads", "type": "main", "index": 0 }]]
+    },
+    "Kraken All Pairs": {
+      "main": [[{ "node": "Calculate Arbitrage Spreads", "type": "main", "index": 0 }]]
+    },
+    "Bybit BTC": {
+      "main": [[{ "node": "Calculate Arbitrage Spreads", "type": "main", "index": 0 }]]
+    },
+    "OKX BTC": {
+      "main": [[{ "node": "Calculate Arbitrage Spreads", "type": "main", "index": 0 }]]
+    },
+    "Coinbase BTC": {
+      "main": [[{ "node": "Calculate Arbitrage Spreads", "type": "main", "index": 0 }]]
+    },
+    "Calculate Arbitrage Spreads": {
+      "main": [[{ "node": "Spread > Threshold?", "type": "main", "index": 0 }]]
+    },
+    "Spread > Threshold?": {
+      "main": [
+        [{ "node": "Format Alert Message", "type": "main", "index": 0 }],
+        [{ "node": "Log Scan (No Alert)", "type": "main", "index": 0 }]
+      ]
+    },
+    "Format Alert Message": {
+      "main": [
+        [
+          { "node": "Telegram Alert", "type": "main", "index": 0 },
+          { "node": "Email Alert", "type": "main", "index": 0 },
+          { "node": "Log to Google Sheets", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": ""
+  },
+  "id": "a1b2c3d4-0001-0001-0001-000000000000",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "sweatypiglet-n8n-instance"
+  },
+  "tags": ["arbitrage", "crypto", "finance", "strategy-1"]
+}
