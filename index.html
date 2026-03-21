@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>INVESTMENT BANKER</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="game-container">
+
+    <!-- First-person 3D canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- ══ INTRO SCREEN ══════════════════════════════════════════ -->
+    <div id="intro-screen">
+      <div id="intro-content">
+        <div id="intro-logo">
+          <div class="logo-firm">GOLDMAN &amp; BLACKSTONE</div>
+          <div class="logo-title">INVESTMENT BANKER</div>
+          <div class="logo-subtitle">A SURVIVAL ROLE-PLAYING GAME</div>
+        </div>
+        <div id="intro-tagline">"The deal never sleeps. Neither will you."</div>
+        <div id="intro-buttons">
+          <button class="menu-btn primary" id="btn-new-game">NEW ANALYST</button>
+          <button class="menu-btn" id="btn-how-to-play">HOW TO SURVIVE</button>
+        </div>
+        <div id="intro-footer">WASD to move · Mouse to look · E to interact · Tab for skills · P to pause</div>
+      </div>
+      <canvas id="intro-canvas"></canvas>
+    </div>
+
+    <!-- ══ HOW TO PLAY ═════════════════════════════════════════ -->
+    <div id="howto-screen" style="display:none">
+      <div class="modal-box wide">
+        <div class="modal-title">ANALYST ONBOARDING MANUAL</div>
+        <div class="howto-grid">
+          <div class="howto-section">
+            <div class="howto-heading">CONTROLS</div>
+            <div class="howto-row"><span class="key">WASD</span> Move around the office</div>
+            <div class="howto-row"><span class="key">Mouse</span> Look / aim</div>
+            <div class="howto-row"><span class="key">E</span> Interact with objects & people</div>
+            <div class="howto-row"><span class="key">Tab</span> Open Skill Tree</div>
+            <div class="howto-row"><span class="key">M</span> Open Task List</div>
+            <div class="howto-row"><span class="key">P</span> Pause</div>
+          </div>
+          <div class="howto-section">
+            <div class="howto-heading">OBJECTIVE</div>
+            <p>Survive as an Investment Banking Analyst at Goldman &amp; Blackstone. Complete deals, manage your mental health, and earn your way to Associate — before the burnout grinds you to dust.</p>
+            <div class="howto-heading">BURNOUT</div>
+            <p>Every task missed, every 3am call, every screaming MD raises your Burnout meter. Hit 100% and you quit — or worse, you stop feeling anything at all.</p>
+          </div>
+          <div class="howto-section">
+            <div class="howto-heading">SKILL TREE</div>
+            <p>Earn XP completing tasks and puzzles. Spend skill points on three branches: <strong>Technical</strong> (modeling &amp; analysis), <strong>Social</strong> (managing up &amp; client relations), and <strong>Survival</strong> (staying alive).</p>
+            <div class="howto-heading">PUZZLES</div>
+            <p>DCF models, pitch deck assembly, email triage, and live MD interrogations. Get them right fast — or pay the price.</p>
+          </div>
+        </div>
+        <button class="menu-btn primary" id="btn-back-from-howto">UNDERSTOOD. I AM READY.</button>
+      </div>
+    </div>
+
+    <!-- ══ INTERVIEW / CHARACTER CREATION ════════════════════════ -->
+    <div id="interview-screen" style="display:none">
+      <div id="interview-container">
+        <div id="interview-header">
+          <div class="firm-header">GOLDMAN &amp; BLACKSTONE INVESTMENT BANK</div>
+          <div class="interview-title">ANALYST CANDIDATE ASSESSMENT</div>
+          <div id="interview-progress-bar"><div id="interview-progress-fill"></div></div>
+        </div>
+        <div id="interview-body">
+          <div id="interviewer-side">
+            <div id="interviewer-portrait"></div>
+            <div id="interviewer-name">Interviewer</div>
+            <div id="interviewer-title">Managing Director</div>
+          </div>
+          <div id="interview-question-side">
+            <div id="interview-question"></div>
+            <div id="interview-choices"></div>
+            <div id="interview-stat-preview"></div>
+          </div>
+        </div>
+        <div id="interview-char-stats">
+          <div class="stat-row" id="stat-modeling"><span>Financial Modeling</span><div class="stat-pip-row"></div></div>
+          <div class="stat-row" id="stat-valuation"><span>Valuation</span><div class="stat-pip-row"></div></div>
+          <div class="stat-row" id="stat-presentation"><span>Presentation</span><div class="stat-pip-row"></div></div>
+          <div class="stat-row" id="stat-networking"><span>Networking</span><div class="stat-pip-row"></div></div>
+          <div class="stat-row" id="stat-resilience"><span>Resilience</span><div class="stat-pip-row"></div></div>
+          <div class="stat-row" id="stat-caffeine"><span>Caffeine Tolerance</span><div class="stat-pip-row"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ IN-GAME HUD ════════════════════════════════════════════ -->
+    <div id="hud" style="display:none">
+      <!-- Top bar -->
+      <div id="hud-top">
+        <div id="clock-block">
+          <div id="hud-day">MON</div>
+          <div id="hud-time">09:00</div>
+          <div id="hud-week">WEEK 1</div>
+        </div>
+        <div id="hud-center">
+          <div id="hud-alert" style="display:none"></div>
+        </div>
+        <div id="hud-bars">
+          <div class="hud-bar-row">
+            <span class="hud-bar-label">BURNOUT</span>
+            <div class="hud-bar-outer">
+              <div id="burnout-fill" class="hud-bar-inner burnout"></div>
+            </div>
+            <span id="burnout-pct" class="hud-bar-value">0%</span>
+          </div>
+          <div class="hud-bar-row">
+            <span class="hud-bar-label">XP</span>
+            <div class="hud-bar-outer">
+              <div id="xp-fill" class="hud-bar-inner xp"></div>
+            </div>
+            <span id="level-label" class="hud-bar-value">LVL 1</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Crosshair -->
+      <div id="crosshair">+</div>
+
+      <!-- Interaction prompt -->
+      <div id="interaction-prompt" style="display:none">
+        <kbd>E</kbd> <span id="prompt-text">Interact</span>
+      </div>
+
+      <!-- Task panel (right) -->
+      <div id="task-panel">
+        <div class="panel-title">◆ ACTIVE TASKS</div>
+        <div id="task-list-hud"></div>
+        <div id="task-empty-msg">Inbox zero. Enjoy it.<br>It won't last.</div>
+      </div>
+
+      <!-- Bottom keys hint -->
+      <div id="key-hints">
+        <span><kbd>Tab</kbd> Skills</span>
+        <span><kbd>M</kbd> Tasks</span>
+        <span><kbd>P</kbd> Pause</span>
+      </div>
+    </div>
+
+    <!-- ══ DIALOG BOX ══════════════════════════════════════════════ -->
+    <div id="dialog-overlay" style="display:none">
+      <div id="dialog-box">
+        <div id="dialog-portrait-wrap">
+          <canvas id="dialog-portrait-canvas" width="90" height="120"></canvas>
+        </div>
+        <div id="dialog-text-area">
+          <div id="dialog-speaker-name"></div>
+          <div id="dialog-speaker-title"></div>
+          <div id="dialog-text"></div>
+          <div id="dialog-choices-area"></div>
+          <div id="dialog-continue">[SPACE / CLICK to continue]</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ SKILL TREE PANEL ════════════════════════════════════════ -->
+    <div id="skill-tree-overlay" style="display:none">
+      <div id="skill-tree-panel">
+        <div class="panel-title">◆ SKILL TREE — SPEND YOUR POINTS</div>
+        <div id="skill-points-display">Skill Points: <span id="sp-count">0</span></div>
+        <div id="skill-tree-canvas-wrap">
+          <canvas id="skill-tree-canvas"></canvas>
+        </div>
+        <div id="skill-tooltip" style="display:none"></div>
+        <button class="menu-btn" id="btn-close-skills">CLOSE [Tab]</button>
+      </div>
+    </div>
+
+    <!-- ══ PUZZLE OVERLAY ══════════════════════════════════════════ -->
+    <div id="puzzle-overlay" style="display:none">
+      <div id="puzzle-container">
+        <!-- injected by puzzle system -->
+      </div>
+    </div>
+
+    <!-- ══ TASK LIST FULL ══════════════════════════════════════════ -->
+    <div id="tasklist-overlay" style="display:none">
+      <div class="modal-box">
+        <div class="modal-title">◆ TASK MANAGER — YOUR ETERNAL TO-DO</div>
+        <div id="tasklist-full"></div>
+        <button class="menu-btn" id="btn-close-tasks">CLOSE [M]</button>
+      </div>
+    </div>
+
+    <!-- ══ PAUSE SCREEN ════════════════════════════════════════════ -->
+    <div id="pause-screen" style="display:none">
+      <div class="modal-box">
+        <div class="modal-title">PAUSED</div>
+        <div id="pause-quote"></div>
+        <div id="pause-stats"></div>
+        <button class="menu-btn primary" id="btn-resume">RESUME</button>
+        <button class="menu-btn" id="btn-quit">QUIT TO TITLE</button>
+      </div>
+    </div>
+
+    <!-- ══ GAME OVER / PROMOTED ════════════════════════════════════ -->
+    <div id="endgame-screen" style="display:none">
+      <div id="endgame-content">
+        <div id="endgame-title"></div>
+        <div id="endgame-subtitle"></div>
+        <div id="endgame-stats"></div>
+        <button class="menu-btn primary" id="btn-endgame-action">PLAY AGAIN</button>
+      </div>
+    </div>
+
+    <!-- ══ NOTIFICATIONS ══════════════════════════════════════════ -->
+    <div id="notification-area"></div>
+
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
